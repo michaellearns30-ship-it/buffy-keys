@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release view "v${VERSION}" > /dev/null 2>&1 || \
             gh release create "v${VERSION}" --target main --title "Buffy Keys v${VERSION}" \
-              --notes "Piece 1: an installable personal keyboard. No internet permission, no analytics, no ads, no accounts."
+              --notes "v${VERSION}. Piece 1 fixes: true square keys, lower key height slider (28 to 64 dp, default 40 dp), picture fit editor with zoom, turn and move (saved with the picture). No internet permission, no analytics, no ads, no accounts. No voice typing yet."
           cat permissions.txt >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Attach APK to release
