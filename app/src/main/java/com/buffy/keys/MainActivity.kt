@@ -164,7 +164,7 @@ class MainActivity : Activity() {
         addSpaced(
             about,
             textView(
-                "Piece 1 is typing only. No swipe typing, no voice typing, no autocorrect and no suggestions yet. The vault bar will sit above the keys in a later piece.",
+                "Piece 1 is typing and looks only. No swipe typing, no voice typing, no autocorrect and no suggestions yet. The vault bar will sit above the keys in a later piece.",
                 14f,
                 COLOR_MUTED,
             ),
@@ -172,7 +172,7 @@ class MainActivity : Activity() {
         )
         val version = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrNull() ?: "0.1.0"
+        }.getOrNull() ?: "0.2.0"
         addSpaced(about, textView("Buffy Keys v$version · piece 1", 13f, COLOR_MUTED), 12f)
         addSpaced(content, about, 14f)
     }

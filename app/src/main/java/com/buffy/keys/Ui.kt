@@ -140,6 +140,49 @@ fun applySystemBars(
     scroll.requestApplyInsets()
 }
 
+/** Adds status bar padding to a pinned header and scroll padding under the content. */
+fun applySystemBarsPinnedHeader(
+    header: View,
+    scroll: ScrollView,
+    content: LinearLayout,
+    sidePadDp: Float,
+    bottomPadDp: Float,
+) {
+    if (Build.VERSION.SDK_INT < 30) return
+    val context = scroll.context
+    scroll.setOnApplyWindowInsetsListener { _, insets ->
+        val bars = insets.getInsets(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+        )
+        val side = context.dpF(sidePadDp).toInt()
+        header.setPadding(side, bars.top, side, 0)
+        val ime = insets.getInsets(WindowInsets.Type.ime())
+        // When the keyboard is open, leave room under the content so a focused
+        // box can scroll up above even the tallest keyboard.
+        content.setPadding(
+            side,
+            content.paddingTop,
+            side,
+            context.dpF(bottomPadDp).toInt() + maxOf(bars.bottom, ime.bottom),
+        )
+        if (ime.bottom > bars.bottom) {
+            val bringIntoView = Runnable {
+                val focused = scroll.findFocus() ?: return@Runnable
+                if (focused === scroll) return@Runnable
+                val loc = IntArray(2)
+                focused.getLocationInWindow(loc)
+                val visibleBottom = scroll.height - ime.bottom - context.dp(12)
+                val overflow = loc[1] + focused.height - visibleBottom
+                if (overflow > 0) scroll.smoothScrollBy(0, overflow)
+            }
+            scroll.post(bringIntoView)
+            scroll.postDelayed(bringIntoView, 250)
+        }
+        insets
+    }
+    scroll.requestApplyInsets()
+}
+
 fun withAlpha(color: Int, percent: Int): Int {
     val alpha = ((color ushr 24 and 0xFF) * percent.coerceIn(0, 100)) / 100
     return (alpha shl 24) or (color and 0x00FFFFFF)

@@ -13,7 +13,6 @@ import android.view.MotionEvent
 import android.view.View
 import com.buffy.keys.core.BackgroundMode
 import com.buffy.keys.core.KeyRole
-import com.buffy.keys.core.KeyShape
 import com.buffy.keys.core.KeySpec
 import com.buffy.keys.core.KeyboardLayout
 import com.buffy.keys.core.KeyboardPage
@@ -103,7 +102,7 @@ class KeyboardView(context: Context) : View(context) {
     private val keyGap = dpF(5f)
 
     fun applyLook(newSettings: KeyboardSettings, newBackground: Bitmap?) {
-        val heightMayChange = newSettings.keyHeight != settings.keyHeight ||
+        val heightMayChange = newSettings.keyHeightDp != settings.keyHeightDp ||
             newSettings.showNumberRow != settings.showNumberRow
         settings = newSettings
         background = newBackground
@@ -115,7 +114,7 @@ class KeyboardView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val rowCount = KeyboardLayout.rowsFor(page, settings.showNumberRow).size
-        val keyH = dpF(settings.keyHeight.dp)
+        val keyH = dpF(settings.keyHeightDp.toFloat())
         val desiredHeight = toolbarHeight + topPad + rowCount * keyH +
             max(0, rowCount - 1) * rowGap + bottomPad + bottomInsetPx
         setMeasuredDimension(
@@ -136,7 +135,7 @@ class KeyboardView(context: Context) : View(context) {
         val w = width.toFloat()
         if (w <= 0f) return
         val rows = KeyboardLayout.rowsFor(page, settings.showNumberRow)
-        val keyH = dpF(settings.keyHeight.dp)
+        val keyH = dpF(settings.keyHeightDp.toFloat())
         var y = toolbarHeight + topPad
         for (row in rows) {
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
@@ -290,7 +289,6 @@ class KeyboardView(context: Context) : View(context) {
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
     }
-    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val path = Path()
     private val popupRect = RectF()
 
@@ -306,7 +304,7 @@ class KeyboardView(context: Context) : View(context) {
         if (settings.backgroundMode == BackgroundMode.PICTURE &&
             bitmap != null && !bitmap.isRecycled
         ) {
-            drawBackgroundPicture(canvas, bitmap, w, h, bgPercent)
+            PictureLayer.draw(canvas, bitmap, 0f, 0f, w, h, settings, bgPercent)
         } else if (bgPercent > 0) {
             fillPaint.style = Paint.Style.FILL
             fillPaint.color = withAlpha(settings.backgroundColor, bgPercent)
@@ -322,33 +320,8 @@ class KeyboardView(context: Context) : View(context) {
         if (longPressActive && hit != null && alt != null) drawPopup(canvas, hit, alt)
     }
 
-    private fun drawBackgroundPicture(
-        canvas: Canvas,
-        bitmap: Bitmap,
-        viewWidth: Float,
-        viewHeight: Float,
-        alphaPercent: Int,
-    ) {
-        if (alphaPercent <= 0) return
-        val bw = bitmap.width.toFloat()
-        val bh = bitmap.height.toFloat()
-        if (bw <= 0f || bh <= 0f) return
-        val scale = max(viewWidth / bw, viewHeight / bh)
-        val dw = bw * scale
-        val dh = bh * scale
-        val left = (viewWidth - dw) / 2f
-        val top = (viewHeight - dh) / 2f
-        popupRect.set(left, top, left + dw, top + dh)
-        bitmapPaint.alpha = (alphaPercent * 255) / 100
-        canvas.save()
-        canvas.clipRect(0f, 0f, viewWidth, viewHeight)
-        canvas.drawBitmap(bitmap, null, popupRect, bitmapPaint)
-        canvas.restore()
-        bitmapPaint.alpha = 255
-    }
-
-    private fun keyCornerRadius(): Float =
-        if (settings.keyShape == KeyShape.ROUND) dpF(15f) else dpF(4f)
+    /** Round keys have soft corners. Square keys have a radius of 0, so edges are straight. */
+    private fun keyCornerRadius(): Float = dpF(settings.keyShape.cornerRadiusDp)
 
     private fun drawKey(canvas: Canvas, hit: Hit) {
         val key = hit.key

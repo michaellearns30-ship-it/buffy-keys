@@ -20,8 +20,14 @@ class KeyboardPrefs(context: Context) {
             backgroundMode = enumOrDefault(sp.getString(KEY_BG_MODE, null), defaults.backgroundMode),
             backgroundColor = sp.getInt(KEY_BG_COLOR, defaults.backgroundColor),
             pictureOpacity = sp.getInt(KEY_PICTURE_OPACITY, defaults.pictureOpacity),
+            pictureZoom = sp.getInt(KEY_PICTURE_ZOOM, defaults.pictureZoom),
+            pictureAngle = sp.getInt(KEY_PICTURE_ANGLE, defaults.pictureAngle),
+            pictureOffsetX = sp.getInt(KEY_PICTURE_OFFSET_X, defaults.pictureOffsetX),
+            pictureOffsetY = sp.getInt(KEY_PICTURE_OFFSET_Y, defaults.pictureOffsetY),
             keyOpacity = sp.getInt(KEY_KEY_OPACITY, defaults.keyOpacity),
-            keyHeight = enumOrDefault(sp.getString(KEY_KEY_HEIGHT, null), defaults.keyHeight),
+            // v0.1.0 saved an enum name in KEY_KEY_HEIGHT. It is ignored so the
+            // new, lower default height applies after the update.
+            keyHeightDp = sp.getInt(KEY_KEY_HEIGHT_DP, defaults.keyHeightDp),
             keyShape = enumOrDefault(sp.getString(KEY_KEY_SHAPE, null), defaults.keyShape),
             keyBorder = sp.getBoolean(KEY_KEY_BORDER, defaults.keyBorder),
             keySound = sp.getBoolean(KEY_KEY_SOUND, defaults.keySound),
@@ -41,8 +47,12 @@ class KeyboardPrefs(context: Context) {
             .putString(KEY_BG_MODE, clean.backgroundMode.name)
             .putInt(KEY_BG_COLOR, clean.backgroundColor)
             .putInt(KEY_PICTURE_OPACITY, clean.pictureOpacity)
+            .putInt(KEY_PICTURE_ZOOM, clean.pictureZoom)
+            .putInt(KEY_PICTURE_ANGLE, clean.pictureAngle)
+            .putInt(KEY_PICTURE_OFFSET_X, clean.pictureOffsetX)
+            .putInt(KEY_PICTURE_OFFSET_Y, clean.pictureOffsetY)
             .putInt(KEY_KEY_OPACITY, clean.keyOpacity)
-            .putString(KEY_KEY_HEIGHT, clean.keyHeight.name)
+            .putInt(KEY_KEY_HEIGHT_DP, KeyHeight.clamp(clean.keyHeightDp))
             .putString(KEY_KEY_SHAPE, clean.keyShape.name)
             .putBoolean(KEY_KEY_BORDER, clean.keyBorder)
             .putBoolean(KEY_KEY_SOUND, clean.keySound)
@@ -61,8 +71,13 @@ class KeyboardPrefs(context: Context) {
         const val KEY_BG_MODE = "background_mode"
         const val KEY_BG_COLOR = "background_color"
         const val KEY_PICTURE_OPACITY = "picture_opacity"
+        const val KEY_PICTURE_ZOOM = "picture_zoom"
+        const val KEY_PICTURE_ANGLE = "picture_angle"
+        const val KEY_PICTURE_OFFSET_X = "picture_offset_x"
+        const val KEY_PICTURE_OFFSET_Y = "picture_offset_y"
         const val KEY_KEY_OPACITY = "key_opacity"
         const val KEY_KEY_HEIGHT = "key_height"
+        const val KEY_KEY_HEIGHT_DP = "key_height_dp"
         const val KEY_KEY_SHAPE = "key_shape"
         const val KEY_KEY_BORDER = "key_border"
         const val KEY_KEY_SOUND = "key_sound"

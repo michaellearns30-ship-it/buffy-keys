@@ -14,8 +14,12 @@ class SettingsTest {
         assertEquals("Ink", BACKGROUND_COLORS.first().name)
         assertEquals(settings.backgroundColor, BACKGROUND_COLORS.first().argb)
         assertEquals(80, settings.pictureOpacity)
+        assertEquals(100, settings.pictureZoom)
+        assertEquals(0, settings.pictureAngle)
+        assertEquals(0, settings.pictureOffsetX)
+        assertEquals(0, settings.pictureOffsetY)
         assertEquals(85, settings.keyOpacity)
-        assertEquals(KeyHeight.NORMAL, settings.keyHeight)
+        assertEquals(40, settings.keyHeightDp)
         assertEquals(KeyShape.ROUND, settings.keyShape)
         assertTrue(settings.keyBorder)
         assertTrue(settings.keySound)
@@ -49,12 +53,48 @@ class SettingsTest {
     }
 
     @Test
-    fun keyHeightsGoShortNormalTall() {
-        assertEquals(44f, KeyHeight.SHORT.dp)
-        assertEquals(52f, KeyHeight.NORMAL.dp)
-        assertEquals(60f, KeyHeight.TALL.dp)
-        assertTrue(KeyHeight.SHORT.dp < KeyHeight.NORMAL.dp)
-        assertTrue(KeyHeight.NORMAL.dp < KeyHeight.TALL.dp)
+    fun keyHeightSliderGoesClearlyBelowTheOldShortHeight() {
+        assertEquals(28, KeyHeight.MIN_DP)
+        assertEquals(64, KeyHeight.MAX_DP)
+        assertEquals(40, KeyHeight.DEFAULT_DP)
+        assertEquals(28, KeyHeight.clamp(10))
+        assertEquals(64, KeyHeight.clamp(200))
+        assertEquals(41, KeyHeight.clamp(41))
+        assertTrue(KeyHeight.MIN_DP < 44)
+        assertTrue(KeyHeight.DEFAULT_DP < 52)
+        assertEquals(28, KeyboardSettings(keyHeightDp = 5).sanitized().keyHeightDp)
+        assertEquals(64, KeyboardSettings(keyHeightDp = 100).sanitized().keyHeightDp)
+        // Keyboard height without the gesture bar: 4 rows at the smallest and largest.
+        assertTrue(KeyHeight.keyboardHeightDp(KeyHeight.MIN_DP) < KeyHeight.keyboardHeightDp(KeyHeight.DEFAULT_DP))
+        assertTrue(KeyHeight.keyboardHeightDp(KeyHeight.DEFAULT_DP) < KeyHeight.keyboardHeightDp(KeyHeight.MAX_DP))
+        assertEquals("28 dp · 4.4 mm", KeyHeight.label(28))
+    }
+
+    @Test
+    fun squareKeysHaveNoCornerRadiusAndRoundKeysKeepTheirs() {
+        assertEquals(0f, KeyShape.SQUARE.cornerRadiusDp)
+        assertEquals(15f, KeyShape.ROUND.cornerRadiusDp)
+        assertEquals(listOf("Round", "Square"), KeyShape.values().map { it.label })
+    }
+
+    @Test
+    fun pictureFitIsClampedToItsLimits() {
+        assertEquals(100, PictureFit.clampZoom(20))
+        assertEquals(300, PictureFit.clampZoom(500))
+        assertEquals(-90, PictureFit.clampAngle(-200))
+        assertEquals(90, PictureFit.clampAngle(200))
+        assertEquals(-50, PictureFit.clampOffset(-99))
+        assertEquals(50, PictureFit.clampOffset(99))
+        val cleaned = KeyboardSettings(
+            pictureZoom = 1,
+            pictureAngle = 400,
+            pictureOffsetX = -999,
+            pictureOffsetY = 999,
+        ).sanitized()
+        assertEquals(100, cleaned.pictureZoom)
+        assertEquals(90, cleaned.pictureAngle)
+        assertEquals(-50, cleaned.pictureOffsetX)
+        assertEquals(50, cleaned.pictureOffsetY)
     }
 
     @Test
@@ -74,8 +114,12 @@ class SettingsTest {
         val settings = KeyboardSettings(
             backgroundMode = BackgroundMode.PICTURE,
             pictureOpacity = 55,
+            pictureZoom = 180,
+            pictureAngle = -25,
+            pictureOffsetX = 12,
+            pictureOffsetY = -9,
             keyOpacity = 20,
-            keyHeight = KeyHeight.TALL,
+            keyHeightDp = 62,
             keyShape = KeyShape.SQUARE,
             keyBorder = false,
             keySound = false,
@@ -86,8 +130,12 @@ class SettingsTest {
         ).sanitized()
         assertEquals(BackgroundMode.PICTURE, settings.backgroundMode)
         assertEquals(55, settings.pictureOpacity)
+        assertEquals(180, settings.pictureZoom)
+        assertEquals(-25, settings.pictureAngle)
+        assertEquals(12, settings.pictureOffsetX)
+        assertEquals(-9, settings.pictureOffsetY)
         assertEquals(20, settings.keyOpacity)
-        assertEquals(KeyHeight.TALL, settings.keyHeight)
+        assertEquals(62, settings.keyHeightDp)
         assertEquals(KeyShape.SQUARE, settings.keyShape)
         assertFalse(settings.keyBorder)
         assertFalse(settings.keySound)

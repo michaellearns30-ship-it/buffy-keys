@@ -14,35 +14,48 @@ import kotlin.math.roundToInt
 /**
  * The chosen background picture is copied into this app's private files folder,
  * so the keyboard needs no storage permission and no access to the original.
+ * A newly picked picture waits in a pending file until the fit editor's Apply
+ * is tapped; Cancel deletes it and keeps the old picture untouched.
  */
 object BackgroundImage {
     const val FILE_NAME = "keyboard_bg.jpg"
+    const val PENDING_FILE_NAME = "keyboard_bg_pending.jpg"
     private const val MAX_SIDE = 2000
     private const val JPEG_QUALITY = 86
 
     fun file(context: Context): File = File(context.filesDir, FILE_NAME)
+
+    fun pendingFile(context: Context): File = File(context.filesDir, PENDING_FILE_NAME)
 
     fun hasPicture(context: Context): Boolean {
         val file = file(context)
         return file.isFile && file.length() > 0L
     }
 
-    fun load(context: Context): Bitmap? {
-        if (!hasPicture(context)) return null
-        return runCatching { BitmapFactory.decodeFile(file(context).absolutePath) }.getOrNull()
+    fun hasPendingPicture(context: Context): Boolean {
+        val file = pendingFile(context)
+        return file.isFile && file.length() > 0L
     }
 
-    /** Copies and shrinks a picked image. Returns true when the picture was saved. */
-    fun importFromUri(context: Context, uri: Uri): Boolean {
+    fun load(context: Context): Bitmap? = loadFile(file(context))
+
+    fun loadPending(context: Context): Bitmap? = loadFile(pendingFile(context))
+
+    private fun loadFile(file: File): Bitmap? {
+        if (!file.isFile || file.length() <= 0L) return null
+        return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+    }
+
+    /** Copies and shrinks a picked image into [dest]. Returns true when it was saved. */
+    fun importFromUri(context: Context, uri: Uri, dest: File = file(context)): Boolean {
         val bitmap = decode(context, uri) ?: return false
-        val tmp = File(context.filesDir, "$FILE_NAME.tmp")
+        val tmp = File(context.filesDir, "${dest.name}.tmp")
         return try {
             FileOutputStream(tmp).use { out ->
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
                     throw IllegalStateException("JPEG encode failed")
                 }
             }
-            val dest = file(context)
             if (dest.exists()) dest.delete()
             if (!tmp.renameTo(dest)) {
                 tmp.copyTo(dest, overwrite = true)
@@ -57,9 +70,28 @@ object BackgroundImage {
         }
     }
 
+    /** Moves the pending picture over the old one after the fit editor's Apply. */
+    fun commitPending(context: Context): Boolean {
+        val pending = pendingFile(context)
+        if (!pending.isFile || pending.length() <= 0L) return false
+        val dest = file(context)
+        if (dest.exists()) dest.delete()
+        if (!pending.renameTo(dest)) {
+            pending.copyTo(dest, overwrite = true)
+            pending.delete()
+        }
+        return true
+    }
+
+    fun discardPending(context: Context) {
+        val pending = pendingFile(context)
+        if (pending.exists()) pending.delete()
+    }
+
     fun delete(context: Context) {
         val file = file(context)
         if (file.exists()) file.delete()
+        discardPending(context)
     }
 
     private fun decode(context: Context, uri: Uri): Bitmap? {

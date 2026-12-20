@@ -3,16 +3,42 @@ package com.buffy.keys.core
 /** How the keyboard background is made. */
 enum class BackgroundMode { PICTURE, COLOR }
 
-/** Key heights in dp. Short, normal, tall. */
-enum class KeyHeight(val dp: Float, val label: String) {
-    SHORT(44f, "Short"),
-    NORMAL(52f, "Normal"),
-    TALL(60f, "Tall"),
+/**
+ * Key height is a slider in dp. The lowest key is clearly shorter than the old
+ * Short (44 dp); the default is lower too, close to a short Gboard keyboard.
+ */
+object KeyHeight {
+    const val MIN_DP = 28
+    const val MAX_DP = 64
+    const val DEFAULT_DP = 40
+
+    /** Android's density-independent pixel is 1/160 inch, so 1 dp is about 0.15875 mm. */
+    const val MM_PER_DP = 25.4f / 160f
+
+    fun clamp(dp: Int): Int = dp.coerceIn(MIN_DP, MAX_DP)
+
+    fun mm(dp: Int): Float = dp * MM_PER_DP
+
+    fun label(dp: Int): String {
+        val safe = clamp(dp)
+        val tenths = Math.round(mm(safe) * 10f)
+        return "$safe dp · ${tenths / 10}.${tenths % 10} mm"
+    }
+
+    /** Total keyboard height in dp without the gesture bar: toolbar, pads, rows and gaps. */
+    fun keyboardHeightDp(dp: Int, rows: Int = 4): Int =
+        TOOLBAR_DP + TOP_PAD_DP + rows * dp + (rows - 1) * ROW_GAP_DP + BOTTOM_PAD_DP
+
+    private const val TOOLBAR_DP = 38
+    private const val TOP_PAD_DP = 4
+    private const val ROW_GAP_DP = 5
+    private const val BOTTOM_PAD_DP = 6
 }
 
-enum class KeyShape(val label: String) {
-    ROUND("Round"),
-    SQUARE("Square"),
+/** Shape of each key. Square has true straight edges and no rounded corners. */
+enum class KeyShape(val label: String, val cornerRadiusDp: Float) {
+    ROUND("Round", 15f),
+    SQUARE("Square", 0f),
 }
 
 /** Vibration length in milliseconds and motor strength from 1 to 255. */
@@ -40,16 +66,36 @@ val BACKGROUND_COLORS: List<ColorChoice> = listOf(
 
 fun clampOpacity(value: Int): Int = value.coerceIn(0, 100)
 
+/** Picture fit limits used by the picture editor. */
+object PictureFit {
+    const val MIN_ZOOM = 100
+    const val MAX_ZOOM = 300
+    const val MIN_ANGLE = -90
+    const val MAX_ANGLE = 90
+    const val MIN_OFFSET = -50
+    const val MAX_OFFSET = 50
+
+    fun clampZoom(value: Int): Int = value.coerceIn(MIN_ZOOM, MAX_ZOOM)
+    fun clampAngle(value: Int): Int = value.coerceIn(MIN_ANGLE, MAX_ANGLE)
+    fun clampOffset(value: Int): Int = value.coerceIn(MIN_OFFSET, MAX_OFFSET)
+}
+
 /**
  * Every look and typing choice for the keyboard. Dark is the default.
  * Opacity values are whole percentages from 0 (invisible) to 100 (solid).
+ * Picture fit values are saved with the picture: zoom in percent (100 is the
+ * fitted size), turn in degrees, and position in percent of the keyboard size.
  */
 data class KeyboardSettings(
     val backgroundMode: BackgroundMode = BackgroundMode.COLOR,
     val backgroundColor: Int = BACKGROUND_COLORS.first().argb,
     val pictureOpacity: Int = 80,
+    val pictureZoom: Int = 100,
+    val pictureAngle: Int = 0,
+    val pictureOffsetX: Int = 0,
+    val pictureOffsetY: Int = 0,
     val keyOpacity: Int = 85,
-    val keyHeight: KeyHeight = KeyHeight.NORMAL,
+    val keyHeightDp: Int = KeyHeight.DEFAULT_DP,
     val keyShape: KeyShape = KeyShape.ROUND,
     val keyBorder: Boolean = true,
     val keySound: Boolean = true,
@@ -60,7 +106,12 @@ data class KeyboardSettings(
 ) {
     fun sanitized(): KeyboardSettings = copy(
         pictureOpacity = clampOpacity(pictureOpacity),
+        pictureZoom = PictureFit.clampZoom(pictureZoom),
+        pictureAngle = PictureFit.clampAngle(pictureAngle),
+        pictureOffsetX = PictureFit.clampOffset(pictureOffsetX),
+        pictureOffsetY = PictureFit.clampOffset(pictureOffsetY),
         keyOpacity = clampOpacity(keyOpacity),
+        keyHeightDp = KeyHeight.clamp(keyHeightDp),
         backgroundColor = backgroundColor or 0xFF000000.toInt(),
     )
 }

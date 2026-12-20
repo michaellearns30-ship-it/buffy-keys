@@ -50,6 +50,9 @@ class SettingsActivity : Activity() {
         window.navigationBarColor = COLOR_INK
 
         prefs = KeyboardPrefs(this)
+        // Any picture left in the pending file was never applied (for example,
+        // the editor was closed by the system). Drop it so the old picture stays.
+        BackgroundImage.discardPending(this)
         settings = prefs.load()
         if (settings.backgroundMode == BackgroundMode.PICTURE && !BackgroundImage.hasPicture(this)) {
             settings = settings.copy(backgroundMode = BackgroundMode.COLOR)
@@ -57,6 +60,28 @@ class SettingsActivity : Activity() {
         }
         background = BackgroundImage.load(this)
 
+        // The preview stays pinned at the top so it changes while sliders below move.
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(COLOR_INK)
+        }
+        val header = FrameLayout(this).apply { setBackgroundColor(COLOR_INK) }
+        preview = KeyboardPreviewView(this)
+        preview.set(settings, background)
+        header.addView(
+            preview,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(PREVIEW_HEIGHT_DP),
+            ).apply { gravity = Gravity.BOTTOM },
+        )
+        root.addView(
+            header,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             setBackgroundColor(COLOR_INK)
@@ -65,7 +90,7 @@ class SettingsActivity : Activity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(COLOR_INK)
-            setPadding(dp(18), dp(20), dp(18), dp(28))
+            setPadding(dp(18), dp(4), dp(18), dp(28))
         }
         scroll.addView(
             content,
@@ -74,8 +99,16 @@ class SettingsActivity : Activity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ),
         )
-        setContentView(scroll)
-        applySystemBars(scroll, content, 18f, 28f)
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            ),
+        )
+        setContentView(root)
+        applySystemBarsPinnedHeader(header, scroll, content, 18f, 28f)
 
         content.addView(textView("Buffy Keys settings", 28f, COLOR_TEXT, bold = true))
         addSpaced(
@@ -83,10 +116,6 @@ class SettingsActivity : Activity() {
             textView("Changes save as you make them. Open the keyboard again to see them.", 15f, COLOR_MUTED),
             6f,
         )
-
-        preview = KeyboardPreviewView(this)
-        preview.set(settings, background)
-        addSpaced(content, preview, 16f, dp(212))
 
         buildBackgroundCard(content)
         buildKeysCard(content)
@@ -148,7 +177,10 @@ class SettingsActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) },
         )
         addSpaced(card, pictureRow, 10f)
+        val adjustButton = makeButton("Adjust fit and position")
+        addSpaced(card, adjustButton, 10f)
         chooseButton.setOnClickListener { pickPicture() }
+        adjustButton.setOnClickListener { openFitEditor() }
         removePictureButton.setOnClickListener {
             BackgroundImage.delete(this)
             background = null
@@ -161,12 +193,17 @@ class SettingsActivity : Activity() {
         refreshers += {
             val hasPicture = BackgroundImage.hasPicture(this)
             pictureInfo.text = if (hasPicture) {
-                "Picture chosen. Picture mode shows it at ${settings.pictureOpacity}%."
+                "Picture chosen. Fit: zoom ${settings.pictureZoom}%, turn ${settings.pictureAngle}°, " +
+                    "move ${signedPercent(settings.pictureOffsetX)} left/right and " +
+                    "${signedPercent(settings.pictureOffsetY)} up/down. " +
+                    "Picture mode shows it at ${settings.pictureOpacity}%."
             } else {
-                "No picture chosen yet. Pick one from this phone."
+                "No picture chosen yet. Pick one from this phone, then fit it in the editor."
             }
             removePictureButton.isEnabled = hasPicture
             removePictureButton.alpha = if (hasPicture) 1f else 0.45f
+            adjustButton.isEnabled = hasPicture
+            adjustButton.alpha = if (hasPicture) 1f else 0.45f
         }
 
         addSpaced(card, textView("Solid colour", 16f, COLOR_TEXT, bold = true), 18f)
@@ -218,13 +255,18 @@ class SettingsActivity : Activity() {
         val card = card()
         card.addView(sectionTitle("Keys"))
 
-        addChoiceRow(
+        addSlider(
             card,
             "Key height",
-            KeyHeight.values().toList(),
-            { it.label },
-            { settings.keyHeight },
-            { value -> change(settings.copy(keyHeight = value)) },
+            "Drag shorter or taller and watch the preview above. " +
+                "Smallest ${KeyHeight.label(KeyHeight.MIN_DP)}. " +
+                "Largest ${KeyHeight.label(KeyHeight.MAX_DP)}. " +
+                "Default ${KeyHeight.label(KeyHeight.DEFAULT_DP)}.",
+            min = KeyHeight.MIN_DP,
+            max = KeyHeight.MAX_DP,
+            get = { settings.keyHeightDp },
+            set = { value -> change(settings.copy(keyHeightDp = value)) },
+            format = { value -> KeyHeight.label(value) },
         )
         addChoiceRow(
             card,
@@ -295,7 +337,7 @@ class SettingsActivity : Activity() {
         addSpaced(
             card,
             textView(
-                "Piece 1 is typing only. No swipe typing, no voice typing, no autocorrect and no suggestions yet. The vault bar will sit above the keys in a later piece.",
+                "Piece 1 is typing and looks only. No swipe typing, no voice typing, no autocorrect and no suggestions yet. The vault bar will sit above the keys in a later piece.",
                 14f,
                 COLOR_MUTED,
             ),
@@ -313,9 +355,31 @@ class SettingsActivity : Activity() {
         get: () -> Int,
         set: (Int) -> Unit,
     ) {
+        addSlider(
+            parent = parent,
+            title = title,
+            hint = hint,
+            min = 0,
+            max = 100,
+            get = get,
+            set = set,
+            format = { value -> "$value%" },
+        )
+    }
+
+    private fun addSlider(
+        parent: LinearLayout,
+        title: String,
+        hint: String,
+        min: Int,
+        max: Int,
+        get: () -> Int,
+        set: (Int) -> Unit,
+        format: (Int) -> String,
+    ) {
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val label = textView(title, 16f, COLOR_TEXT, bold = true)
-        val valueLabel = textView("${get()}%", 16f, COLOR_AMBER, bold = true)
+        val valueLabel = textView(format(get()), 16f, COLOR_AMBER, bold = true)
         header.addView(
             label,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
@@ -324,19 +388,20 @@ class SettingsActivity : Activity() {
         addSpaced(parent, header, 16f)
 
         val seek = SeekBar(this).apply {
-            max = 100
-            progress = get()
+            this.max = max - min
+            progress = (get() - min).coerceIn(0, this.max)
             minimumHeight = dp(44)
             progressTintList = ColorStateList.valueOf(COLOR_AMBER)
             thumbTintList = ColorStateList.valueOf(COLOR_AMBER)
             progressBackgroundTintList = ColorStateList.valueOf(COLOR_LINE)
+            contentDescription = title
         }
         addSpaced(parent, seek, 2f)
         addSpaced(parent, textView(hint, 13f, COLOR_MUTED), 0f)
 
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) set(progress)
+                if (fromUser) set(min + progress)
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -345,10 +410,14 @@ class SettingsActivity : Activity() {
         })
         refreshers += {
             val current = get()
-            if (seek.progress != current) seek.progress = current
-            valueLabel.text = "$current%"
+            val wanted = (current - min).coerceIn(0, max - min)
+            if (seek.progress != wanted) seek.progress = wanted
+            valueLabel.text = format(current)
         }
     }
+
+    private fun signedPercent(value: Int): String =
+        if (value > 0) "+$value%" else "$value%"
 
     private fun <T> addChoiceRow(
         parent: LinearLayout,
@@ -451,15 +520,40 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun openFitEditor() {
+        if (!BackgroundImage.hasPicture(this) && !BackgroundImage.hasPendingPicture(this)) {
+            Toast.makeText(this, "Pick a picture first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(
+                Intent(this, PictureEditorActivity::class.java),
+                REQUEST_EDIT_PICTURE,
+            )
+        } catch (_: Throwable) {
+            Toast.makeText(this, "Could not open the picture editor.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_EDIT_PICTURE) {
+            settings = prefs.load()
+            background = BackgroundImage.load(this)
+            if (settings.backgroundMode == BackgroundMode.PICTURE && background == null) {
+                settings = settings.copy(backgroundMode = BackgroundMode.COLOR)
+                prefs.save(settings)
+            }
+            refreshControls()
+            return
+        }
         if (requestCode != REQUEST_PICK_PICTURE || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        if (BackgroundImage.importFromUri(this, uri)) {
-            background = BackgroundImage.load(this)
-            change(settings.copy(backgroundMode = BackgroundMode.PICTURE), reloadPicture = false)
-            Toast.makeText(this, "Picture saved.", Toast.LENGTH_SHORT).show()
+        // Keep the new picture in a pending file until the fit editor's Apply.
+        if (BackgroundImage.importFromUri(this, uri, BackgroundImage.pendingFile(this))) {
+            openFitEditor()
         } else {
             Toast.makeText(this, "Could not open that picture.", Toast.LENGTH_SHORT).show()
         }
@@ -485,6 +579,8 @@ class SettingsActivity : Activity() {
 
     companion object {
         private const val REQUEST_PICK_PICTURE = 4101
+        private const val REQUEST_EDIT_PICTURE = 4102
+        private const val PREVIEW_HEIGHT_DP = 232
     }
 
     /** A circular solid-colour button with an amber ring when it is the chosen colour. */

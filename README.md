@@ -7,6 +7,24 @@ The vault bar comes in a later piece.
 **No internet permission. No analytics, no ads, no accounts. Nothing typed
 leaves the phone.** The only manifest permission is `VIBRATE`.
 
+## What v0.2.0 changes
+
+- **Square keys are true squares.** Square now uses a corner radius of 0, so
+  the edges are straight and the corners are sharp. Round is unchanged.
+- **Lower key height.** The Short/Normal/Tall buttons are replaced by a Key
+  height slider from 28 dp (about 4.4 mm) to 64 dp (about 10.2 mm), with a
+  default of 40 dp (about 6.4 mm). The preview grows and shrinks as you drag.
+  Total keyboard height without the gesture bar: 175 dp (about 27.8 mm) at the
+  smallest, 223 dp (about 35.4 mm) at the default, 319 dp (about 50.6 mm) at
+  the largest, with 4 rows.
+- **Picture fit editor.** After a picture is picked, a small editor opens with
+  a keyboard preview. Drag the preview to move the picture, or use sliders for
+  zoom (100 to 300%), turn (-90° to 90°), move left/right (-50% to +50%) and
+  move up/down (-50% to +50%). Apply saves the picture and its fit; Cancel
+  keeps the old picture and fit. "Adjust fit and position" reopens the editor
+  later. The fit values are saved with the picture and come back.
+- The two opacity sliders are unchanged. No voice typing was added.
+
 ## What piece 1 does
 
 - QWERTY letters with Shift. Tap Shift once for one capital. Tap twice quickly
@@ -33,11 +51,14 @@ to see them on the real keyboard.
 - **Background:** a picture from the phone, or one of 10 solid colours. The
   picture is copied into the app's private files and shrunk to at most 2000 px
   on its long side. Solid `Ink` is the dark default.
+- **Picture fit editor:** drag or use sliders to zoom, turn and move the
+  picture before Apply. Cancel keeps the old picture. Values are saved.
 - **Picture opacity** 0 to 100: strength of the picture, or of the solid colour
   in solid mode. Lower lets the page behind show through.
 - **Key opacity** 0 to 100: separate strength for the key backgrounds.
-- **Key height:** Short (44 dp), Normal (52 dp), Tall (60 dp).
-- **Key shape:** Round or Square.
+- **Key height:** slider from 28 dp to 64 dp, default 40 dp. Short in v0.1.0
+  was 44 dp, so both the old lowest and the default are now lower.
+- **Key shape:** Round (15 dp corner radius) or Square (0 corner radius).
 - **Key border:** on or off.
 - **Key sound:** on or off, using the phone's key click sound.
 - **Vibration:** on or off, with Weak, Normal or Strong strength.
@@ -79,7 +100,7 @@ deleted: a new key would need the old app uninstalled first.
 
 ## Install on the phone
 
-1. Open the APK link in Brave and download `buffy-keys-v0.1.0.apk`.
+1. Open the APK link in Brave and download `buffy-keys-v0.2.0.apk`.
 2. If Android asks, allow Brave to install unknown apps for this one install.
 3. Open **Buffy Keys**.
 4. Tap **Open keyboard settings**, then go to **Settings → System → Keyboards →
@@ -105,11 +126,13 @@ On some phones the settings page is called **On-screen keyboard** or
 app/src/main/java/com/buffy/keys/
   MainActivity.kt          launcher, steps, test box, about line
   SettingsActivity.kt      every look and typing setting, live preview, picture picker
-  KeyboardPreviewView.kt   live preview drawn over a fake page
+  PictureEditorActivity.kt picture fit editor: drag, zoom, turn, position, Apply/Cancel
+  KeyboardPreviewView.kt   live preview drawn over a fake page, with the picture fit
   BuffyImeService.kt       InputMethodService: typing, Shift, auto-cap, repeat, feedback
   KeyboardView.kt          Canvas keyboard: drawing, touch, long-press bubbles
+  PictureLayer.kt          draws the background picture with zoom, turn and position
   KeyboardPrefs.kt         SharedPreferences read/write
-  BackgroundImage.kt       copy, shrink, load and delete the background picture
+  BackgroundImage.kt       copy, shrink, load, pending file and delete the picture
   Ui.kt                    colours, dp helpers, buttons, system bar insets
   core/
     KeyboardLayout.kt      pure Kotlin QWERTY / symbols layouts and long-press symbols
