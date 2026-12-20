@@ -1,0 +1,39 @@
+name: Import Buffy Keys source
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download source archive
+        run: |
+          curl -fsS -X POST https://temp.sh/WTRUL/buffy-keys-src.zip -o /tmp/buffy-keys-src.zip
+          echo "e42bb10392e5f581c6523348f6f79cc1d666ac2cfac49d0422c977af7c6a0b08  /tmp/buffy-keys-src.zip" | sha256sum -c -
+
+      - name: Unpack source
+        run: |
+          rm -rf /tmp/buffy-src
+          mkdir -p /tmp/buffy-src
+          unzip -q /tmp/buffy-keys-src.zip -d /tmp/buffy-src
+          rm -rf /tmp/buffy-src/.github
+          cp -a /tmp/buffy-src/. .
+          chmod +x gradlew
+          git status --short | head -60
+
+      - name: Commit source files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Import Buffy Keys source files" || true
+          git push origin HEAD:main
