@@ -172,7 +172,7 @@ class MainActivity : Activity() {
         )
         val version = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrNull() ?: "0.2.0"
+        }.getOrNull() ?: "0.3.0"
         addSpaced(about, textView("Buffy Keys v$version · piece 1", 13f, COLOR_MUTED), 12f)
         addSpaced(content, about, 14f)
     }

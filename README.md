@@ -7,6 +7,20 @@ The vault bar comes in a later piece.
 **No internet permission. No analytics, no ads, no accounts. Nothing typed
 leaves the phone.** The only manifest permission is `VIBRATE`.
 
+## What v0.3.0 changes
+
+- **The Key height slider now changes only the key height.** The live preview
+  used to shrink the keyboard's width as the keys got taller, so the slider
+  looked like it changed the width instead of the height. The preview now
+  keeps the keyboard at the full preview width and grows or shrinks only in
+  height, like the real keyboard. The real keyboard already changed the key
+  height and kept the key width.
+- **The pale edge around the preview keyboard is gone.** The cream mock page
+  behind the preview showed as a thin white line above the keyboard and down
+  both sides once the panel got narrower. With the full-width panel it shows
+  only above the keyboard, as the page behind it.
+- Everything else is the same as v0.2.0.
+
 ## What v0.2.0 changes
 
 - **Square keys are true squares.** Square now uses a corner radius of 0, so
@@ -100,7 +114,7 @@ deleted: a new key would need the old app uninstalled first.
 
 ## Install on the phone
 
-1. Open the APK link in Brave and download `buffy-keys-v0.2.0.apk`.
+1. Open the APK link in Brave and download `buffy-keys-v0.3.0.apk`.
 2. If Android asks, allow Brave to install unknown apps for this one install.
 3. Open **Buffy Keys**.
 4. Tap **Open keyboard settings**, then go to **Settings → System → Keyboards →

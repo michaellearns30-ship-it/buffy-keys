@@ -14,8 +14,9 @@ import com.buffy.keys.core.KeySpec
 import com.buffy.keys.core.KeyboardLayout
 import com.buffy.keys.core.KeyboardPage
 import com.buffy.keys.core.KeyboardSettings
-import kotlin.math.max
+import com.buffy.keys.core.PreviewGeometry
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * A small live preview for the settings screen and the picture fit editor.
@@ -39,9 +40,29 @@ class KeyboardPreviewView(context: Context) : View(context) {
     private val panel = RectF()
 
     fun set(settings: KeyboardSettings, picture: Bitmap?) {
+        val heightChanged = settings.keyHeightDp != this.settings.keyHeightDp ||
+            settings.showNumberRow != this.settings.showNumberRow
         this.settings = settings
         this.picture = picture
+        if (heightChanged) requestLayout()
         invalidate()
+    }
+
+    /** The view grows and shrinks with the keyboard height, always at full preview width. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val density = resources.displayMetrics.density
+        val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            dp(360)
+        } else {
+            MeasureSpec.getSize(widthMeasureSpec)
+        }
+        val desiredHeight = PreviewGeometry.totalHeightPx(
+            width.toFloat(),
+            density,
+            settings.keyHeightDp,
+            settings.showNumberRow,
+        ).roundToInt()
+        setMeasuredDimension(width, resolveSize(desiredHeight, heightMeasureSpec))
     }
 
     /** Where the keyboard sits inside this view. The fit editor uses it for drag. */
@@ -55,15 +76,14 @@ class KeyboardPreviewView(context: Context) : View(context) {
             panel.set(0f, 0f, 0f, 0f)
             return
         }
-        val rows = if (settings.showNumberRow) 5 else 4
-        val realWidthDp = KEYBOARD_WIDTH_DP
-        val realHeightDp = 43f + rows * (settings.keyHeightDp + 5f)
-        val fakeStrip = dpF(30f)
-        val scale = min(w / dpF(realWidthDp), max(0f, h - fakeStrip) / dpF(realHeightDp))
-        val panelW = dpF(realWidthDp) * scale
-        val panelH = dpF(realHeightDp) * scale
-        val left = (w - panelW) / 2f
-        panel.set(left, h - panelH, left + panelW, h)
+        val panelH = PreviewGeometry.panelHeightPx(
+            w,
+            resources.displayMetrics.density,
+            settings.keyHeightDp,
+            settings.showNumberRow,
+        )
+        // Full width, like the real keyboard spans the phone. The mock page shows only above it.
+        panel.set(0f, h - panelH, w, h)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -89,7 +109,7 @@ class KeyboardPreviewView(context: Context) : View(context) {
         computePanel(w, h)
         val panelW = panel.width()
         val panelH = panel.height()
-        val scale = dpF(KEYBOARD_WIDTH_DP).let { if (it > 0f) panelW / it else 0f }
+        val scale = PreviewGeometry.scale(w, resources.displayMetrics.density)
         if (panelW <= 0f || panelH <= 0f) {
             canvas.restore()
             return
@@ -265,10 +285,5 @@ class KeyboardPreviewView(context: Context) : View(context) {
         val metrics = text.fontMetrics
         canvas.drawText(label, r.centerX(), r.centerY() - (metrics.ascent + metrics.descent) / 2f, text)
         text.clearShadowLayer()
-    }
-
-    companion object {
-        /** Reference width in dp used to keep the panel's proportions close to a phone. */
-        private const val KEYBOARD_WIDTH_DP = 393f
     }
 }

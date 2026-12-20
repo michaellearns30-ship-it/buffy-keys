@@ -72,7 +72,7 @@ class SettingsActivity : Activity() {
             preview,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(PREVIEW_HEIGHT_DP),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { gravity = Gravity.BOTTOM },
         )
         root.addView(
@@ -580,7 +580,6 @@ class SettingsActivity : Activity() {
     companion object {
         private const val REQUEST_PICK_PICTURE = 4101
         private const val REQUEST_EDIT_PICTURE = 4102
-        private const val PREVIEW_HEIGHT_DP = 232
     }
 
     /** A circular solid-colour button with an amber ring when it is the chosen colour. */

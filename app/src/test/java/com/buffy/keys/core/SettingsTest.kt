@@ -78,6 +78,36 @@ class SettingsTest {
     }
 
     @Test
+    fun previewKeyboardKeepsItsWidthAndGrowsTallerWithKeyHeight() {
+        val density = 2.625f
+        val widthPx = 988f
+        // The width scale depends only on the preview width, never on key height.
+        val scale = PreviewGeometry.scale(widthPx, density)
+        assertEquals(widthPx / (PreviewGeometry.KEYBOARD_WIDTH_DP * density), scale, 0.0001f)
+        val heights = listOf(KeyHeight.MIN_DP, KeyHeight.DEFAULT_DP, KeyHeight.MAX_DP)
+        val panelHeights = heights.map { dp ->
+            PreviewGeometry.panelHeightPx(widthPx, density, dp, showNumberRow = false)
+        }
+        assertTrue(panelHeights[0] < panelHeights[1])
+        assertTrue(panelHeights[1] < panelHeights[2])
+        for ((index, dp) in heights.withIndex()) {
+            // Full-width panel: its height has the same ratio to its width as the real keyboard.
+            val expectedRatio = KeyHeight.keyboardHeightDp(dp, 4) / PreviewGeometry.KEYBOARD_WIDTH_DP
+            assertEquals(expectedRatio, panelHeights[index] / widthPx, 0.0001f)
+            assertEquals(
+                PreviewGeometry.FAKE_PAGE_DP * density + panelHeights[index],
+                PreviewGeometry.totalHeightPx(widthPx, density, dp, showNumberRow = false),
+                0.001f,
+            )
+        }
+        // The number row adds height and still does not change the width.
+        assertTrue(
+            PreviewGeometry.panelHeightPx(widthPx, density, KeyHeight.DEFAULT_DP, showNumberRow = true) >
+                panelHeights[1],
+        )
+    }
+
+    @Test
     fun pictureFitIsClampedToItsLimits() {
         assertEquals(100, PictureFit.clampZoom(20))
         assertEquals(300, PictureFit.clampZoom(500))

@@ -76,7 +76,7 @@ class PictureEditorActivity : Activity() {
         header.addView(textView("Fit your picture", 28f, COLOR_TEXT, bold = true))
         preview = KeyboardPreviewView(this)
         preview.set(draft, bitmap)
-        addSpaced(header, preview, 8f, dp(240))
+        addSpaced(header, preview, 8f)
         root.addView(
             header,
             LinearLayout.LayoutParams(

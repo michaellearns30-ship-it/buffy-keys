@@ -26,13 +26,48 @@ object KeyHeight {
     }
 
     /** Total keyboard height in dp without the gesture bar: toolbar, pads, rows and gaps. */
-    fun keyboardHeightDp(dp: Int, rows: Int = 4): Int =
+    fun keyboardHeightDp(dp: Int, rows: Int = 4): Int = keyboardHeightDp(dp.toFloat(), rows).toInt()
+
+    /** Same height as a float, for the live preview that scales the real layout. */
+    fun keyboardHeightDp(dp: Float, rows: Int = 4): Float =
         TOOLBAR_DP + TOP_PAD_DP + rows * dp + (rows - 1) * ROW_GAP_DP + BOTTOM_PAD_DP
 
     private const val TOOLBAR_DP = 38
     private const val TOP_PAD_DP = 4
     private const val ROW_GAP_DP = 5
     private const val BOTTOM_PAD_DP = 6
+}
+
+/**
+ * Preview layout helpers. The preview keyboard always spans the full preview
+ * width, like the real keyboard spans the phone. Only its height changes with
+ * the key height, so the panel never gets narrower or shows the mock page at
+ * its sides.
+ */
+object PreviewGeometry {
+    /** Reference width in dp used to keep the panel's proportions close to a phone. */
+    const val KEYBOARD_WIDTH_DP = 393f
+
+    /** Height of the fake page strip shown above the keyboard in the preview. */
+    const val FAKE_PAGE_DP = 30f
+
+    fun rows(showNumberRow: Boolean): Int = if (showNumberRow) 5 else 4
+
+    /** Scale from real keyboard dp to preview pixels. It depends only on the preview width. */
+    fun scale(widthPx: Float, density: Float): Float {
+        if (widthPx <= 0f || density <= 0f) return 0f
+        return widthPx / (KEYBOARD_WIDTH_DP * density)
+    }
+
+    /** Keyboard panel height in pixels at the given preview width. It grows with key height only. */
+    fun panelHeightPx(widthPx: Float, density: Float, keyHeightDp: Int, showNumberRow: Boolean): Float {
+        val heightDp = KeyHeight.keyboardHeightDp(keyHeightDp.toFloat(), rows(showNumberRow))
+        return scale(widthPx, density) * heightDp * density
+    }
+
+    /** Full preview height in pixels: the fake page strip plus the keyboard panel. */
+    fun totalHeightPx(widthPx: Float, density: Float, keyHeightDp: Int, showNumberRow: Boolean): Float =
+        FAKE_PAGE_DP * density + panelHeightPx(widthPx, density, keyHeightDp, showNumberRow)
 }
 
 /** Shape of each key. Square has true straight edges and no rounded corners. */
