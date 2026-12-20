@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   import:
@@ -21,6 +20,7 @@ jobs:
           curl -fsSL -X POST -o /tmp/src.zip "https://temp.sh/UGtGa/buffy-keys-v030.zip"
           echo "3257d7b266f863fd8a884572324657db46e2502622040beb2fd4608e45f2216b  /tmp/src.zip" | sha256sum -c -
           unzip -o -q /tmp/src.zip -d .
+          git checkout HEAD -- .github/workflows/release.yml
           rm -f .github/workflows/import-v030.yml
           grep -n "versionName" app/build.gradle.kts
           test -f app/src/main/java/com/buffy/keys/KeyboardPreviewView.kt
@@ -33,11 +33,3 @@ jobs:
           git diff --cached --stat
           git commit -m "Buffy Keys v0.3.0: preview keeps full width and key height changes only height"
           git push
-
-      - name: Start release build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run release.yml --ref main --repo "$GITHUB_REPOSITORY"
-          sleep 5
-          gh run list --workflow=release.yml --limit 3 --repo "$GITHUB_REPOSITORY"
