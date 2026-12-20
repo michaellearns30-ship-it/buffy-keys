@@ -1,0 +1,79 @@
+name: Build Buffy Keys APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: buffy-keys-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure Android platform 35
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null 2>&1 || true
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build signed release APK
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Check APK permissions and prepare files
+        run: |
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          echo "== APK permissions =="
+          "$AAPT" dump permissions "$APK" | tee permissions.txt
+          if grep -q "android.permission.INTERNET" permissions.txt; then
+            echo "ERROR: INTERNET permission found in APK"
+            exit 1
+          fi
+          VERSION=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p out
+          cp "$APK" "out/buffy-keys-v${VERSION}.apk"
+          cd out
+          sha256sum "buffy-keys-v${VERSION}.apk" > "buffy-keys-v${VERSION}.apk.sha256"
+          cat "buffy-keys-v${VERSION}.apk.sha256"
+          ls -l
+
+      - name: Ensure release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v${VERSION}" > /dev/null 2>&1 || \
+            gh release create "v${VERSION}" --target main --title "Buffy Keys v${VERSION}" \
+              --notes "Piece 1: an installable personal keyboard. No internet permission, no analytics, no ads, no accounts."
+          cat permissions.txt >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Attach APK to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "v${VERSION}" \
+            "out/buffy-keys-v${VERSION}.apk" \
+            "out/buffy-keys-v${VERSION}.apk.sha256" --clobber
