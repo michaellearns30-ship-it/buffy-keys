@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A small keyboard mark: dark slab, amber keys, one light key. -->
+    <path
+        android:fillColor="#1B2226"
+        android:strokeColor="#F5C26B"
+        android:strokeWidth="2.6"
+        android:pathData="M25,34 L83,34 A9,9 0 0 1 92,43 L92,65 A9,9 0 0 1 83,74 L25,74 A9,9 0 0 1 16,65 L16,43 A9,9 0 0 1 25,34 Z" />
+    <path android:fillColor="#F5C26B" android:pathData="M24,42 h8 a2,2 0 0 1 2,2 v5 a2,2 0 0 1 -2,2 h-8 a2,2 0 0 1 -2,-2 v-5 a2,2 0 0 1 2,-2 z" />
+    <path android:fillColor="#F5C26B" android:pathData="M38,42 h8 a2,2 0 0 1 2,2 v5 a2,2 0 0 1 -2,2 h-8 a2,2 0 0 1 -2,-2 v-5 a2,2 0 0 1 2,-2 z" />
+    <path android:fillColor="#F5C26B" android:pathData="M52,42 h8 a2,2 0 0 1 2,2 v5 a2,2 0 0 1 -2,2 h-8 a2,2 0 0 1 -2,-2 v-5 a2,2 0 0 1 2,-2 z" />
+    <path android:fillColor="#F5C26B" android:pathData="M66,42 h8 a2,2 0 0 1 2,2 v5 a2,2 0 0 1 -2,2 h-8 a2,2 0 0 1 -2,-2 v-5 a2,2 0 0 1 2,-2 z" />
+    <path android:fillColor="#F0F4F4" android:pathData="M30,54 h8 a2,2 0 0 1 2,2 v5 a2,2 0 0 1 -2,2 h-8 a2,2 0 0 1 -2,-2 v-5 a2,2 0 0 1 2,-2 z" />
+    <path android:fillColor="#F0F4F4" android:pathData="M44,54 h8 a2,2 0 0 1 2,2 v5 a2,2 0 0 1 -2,2 h-8 a2,2 0 0 1 -2,-2 v-5 a2,2 0 0 1 2,-2 z" />
+    <path android:fillColor="#F0F4F4" android:pathData="M58,54 h8 a2,2 0 0 1 2,2 v5 a2,2 0 0 1 -2,2 h-8 a2,2 0 0 1 -2,-2 v-5 a2,2 0 0 1 2,-2 z" />
+    <path android:fillColor="#F0F4F4" android:pathData="M33,65 h42 a2,2 0 0 1 2,2 v0 a2,2 0 0 1 -2,2 h-42 a2,2 0 0 1 -2,-2 v0 a2,2 0 0 1 2,-2 z" />
+</vector>

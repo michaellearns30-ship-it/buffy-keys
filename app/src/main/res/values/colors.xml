@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#0D1012</color>
+    <color name="panel">#151A1D</color>
+    <color name="panel_2">#1B2226</color>
+    <color name="line">#2A3339</color>
+    <color name="text">#F0F4F4</color>
+    <color name="muted">#9AA8AD</color>
+    <color name="amber">#F5C26B</color>
+    <color name="amber_ink">#201703</color>
+</resources>

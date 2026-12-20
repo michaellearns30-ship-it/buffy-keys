@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Buffy Keys</string>
+    <string name="ime_label">Buffy Keys</string>
+    <string name="ime_subtype_label">English (Buffy Keys)</string>
+    <string name="settings_title">Buffy Keys settings</string>
+    <string name="about_line">No internet permission. No analytics, no ads, no accounts. Nothing you type leaves this phone.</string>
+</resources>
