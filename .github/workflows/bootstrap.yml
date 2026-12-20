@@ -15,7 +15,7 @@ jobs:
 
       - name: Download and verify source archive
         run: |
-          curl -fsSL -o /tmp/src.zip "https://temp.sh/eMEYs/buffy-keys-v020.zip"
+          curl -fsSL -X POST -o /tmp/src.zip "https://temp.sh/eMEYs/buffy-keys-v020.zip"
           echo "68ff90325c4f275fcc35e0629d40cf0563c2eb98fa4ff5371072f09f769dcc1b  /tmp/src.zip" | sha256sum -c -
           rm -rf app
           unzip -o -q /tmp/src.zip -d .
