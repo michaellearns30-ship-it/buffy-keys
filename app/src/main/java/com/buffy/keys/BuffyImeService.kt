@@ -1,19 +1,25 @@
 package com.buffy.keys
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
@@ -28,6 +34,7 @@ import com.buffy.keys.core.ShiftLogic
 import com.buffy.keys.core.ShiftState
 import com.buffy.keys.core.SwipePoint
 import com.buffy.keys.core.VibrationStrength
+import java.util.Locale
 
 /**
  * The real Android keyboard service. It commits text through InputConnection.
@@ -53,6 +60,21 @@ class BuffyImeService : InputMethodService(), KeyboardView.Listener {
     private var vibrator: Vibrator? = null
     private var audioManager: AudioManager? = null
 
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var voiceListening = false
+    // Set while the microphone permission dialog is up. Voice typing starts when the keys come back.
+    private var pendingStartVoice = false
+    // A short message to keep on the toolbar when the keys come back (for example after a "no").
+    private var pendingStatus: String? = null
+    private var pendingStatusMs: Long = 0L
+
+    private val pendingStartRunnable = Runnable {
+        if (pendingStartVoice) {
+            pendingStartVoice = false
+            startListening()
+        }
+    }
+
     private val backspaceRepeat = object : Runnable {
         override fun run() {
             if (deleteBackwardOnce()) {
@@ -60,6 +82,16 @@ class BuffyImeService : InputMethodService(), KeyboardView.Listener {
             }
         }
     }
+
+    private val clearStatusRunnable = Runnable {
+        if (!voiceListening) keyboardView?.statusMessage = null
+    }
+
+    private val clearPendingStatusRunnable = Runnable {
+        if (!voiceListening) keyboardView?.statusMessage = null
+    }
+
+    private val clearPendingRunnable = Runnable { pendingStatus = null }
 
     override fun onCreate() {
         super.onCreate()
@@ -84,6 +116,8 @@ class BuffyImeService : InputMethodService(), KeyboardView.Listener {
 
     override fun onCreateInputView(): View {
         makeWindowTransparent()
+        // Read the offline swipe word list in the background while the keys appear.
+        SwipeDictionary.prewarm(this)
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.TRANSPARENT)
@@ -167,23 +201,44 @@ class BuffyImeService : InputMethodService(), KeyboardView.Listener {
         handler.removeCallbacks(backspaceRepeat)
         keyboardView?.cancelPresses()
         keyboardView?.page = KeyboardPage.LETTERS
+        keyboardView?.listening = false
+        handler.removeCallbacks(clearPendingStatusRunnable)
+        val pending = pendingStatus
+        if (pending != null) {
+            // Kept from before the permission window opened: show it now that the keys are back.
+            pendingStatus = null
+            keyboardView?.statusMessage = pending
+            handler.postDelayed(clearPendingStatusRunnable, pendingStatusMs)
+        } else {
+            keyboardView?.statusMessage = null
+        }
+        if (pendingStartVoice) {
+            // The microphone permission was just granted: start listening once the keys are back.
+            handler.removeCallbacks(pendingStartRunnable)
+            handler.postDelayed(pendingStartRunnable, 200L)
+        }
         resetShiftForInput(info)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         handler.removeCallbacks(backspaceRepeat)
         keyboardView?.cancelPresses()
+        stopVoice(hideMessage = false)
         super.onFinishInputView(finishingInput)
     }
 
     override fun onWindowHidden() {
         handler.removeCallbacks(backspaceRepeat)
         keyboardView?.cancelPresses()
+        stopVoice(hideMessage = true)
         super.onWindowHidden()
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(backspaceRepeat)
+        stopVoice(hideMessage = true)
+        runCatching { speechRecognizer?.destroy() }
+        speechRecognizer = null
         backgroundBitmap?.recycle()
         backgroundBitmap = null
         super.onDestroy()
@@ -332,6 +387,192 @@ class BuffyImeService : InputMethodService(), KeyboardView.Listener {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         runCatching { startActivity(intent) }
+    }
+
+    /* ----------------------------------------------------------- voice typing */
+
+    /**
+     * The microphone key in the toolbar. Voice typing hands the microphone to the
+     * phone's own speech service and puts the words it hears into the text box.
+     * No speech service: a short plain message appears on the toolbar.
+     */
+    override fun onVoice() {
+        feedback(KeyRole.MIC)
+        if (voiceListening) {
+            stopVoice(hideMessage = false)
+            showVoiceStatus("Voice typing stopped", clearAfterMs = 1800L)
+            return
+        }
+        // Only ask for the microphone when voice typing is really about to start.
+        val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            askForMicPermission()
+            return
+        }
+        startListening()
+    }
+
+    private fun askForMicPermission() {
+        VoiceBridge.listener = { granted ->
+            if (granted) {
+                // Start listening once the app window and the keyboard are back.
+                // onStartInputView starts it sooner if the keys come back before the timer.
+                pendingStartVoice = true
+                handler.removeCallbacks(pendingStartRunnable)
+                handler.postDelayed(pendingStartRunnable, 900L)
+            } else {
+                showVoiceStatusOnReturn("Mic is off. Turn it on in Android Settings.", 6000L)
+            }
+        }
+        val intent = Intent(this, VoicePermissionActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+        }
+        val opened = runCatching { startActivity(intent) }.isSuccess
+        if (!opened) {
+            VoiceBridge.listener = null
+            showVoiceStatus("Mic is off. Turn it on in Android Settings.", clearAfterMs = 6000L)
+        }
+    }
+
+    private fun startListening() {
+        val available = runCatching { SpeechRecognizer.isRecognitionAvailable(this) }.getOrDefault(false)
+        if (!available) {
+            showVoiceStatus("No speech service on this phone", clearAfterMs = 4500L)
+            return
+        }
+        val recognizer = speechRecognizer ?: runCatching {
+            SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(recognitionListener) }
+        }.getOrNull()
+        if (recognizer == null) {
+            showVoiceStatus("No speech service on this phone", clearAfterMs = 4500L)
+            return
+        }
+        speechRecognizer = recognizer
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        }
+        voiceListening = true
+        keyboardView?.listening = true
+        showVoiceStatus("Listening…")
+        val started = runCatching { recognizer.startListening(intent) }.isSuccess
+        if (!started) {
+            finishListeningUi()
+            showVoiceStatus("Speech service did not start", clearAfterMs = 4000L)
+        }
+    }
+
+    /** Stops listening without committing anything. Also clears the mic highlight. */
+    private fun stopVoice(hideMessage: Boolean) {
+        val wasListening = voiceListening
+        finishListeningUi()
+        handler.removeCallbacks(clearStatusRunnable)
+        if (wasListening) runCatching { speechRecognizer?.cancel() }
+        if (hideMessage) keyboardView?.statusMessage = null
+    }
+
+    private fun finishListeningUi() {
+        voiceListening = false
+        keyboardView?.listening = false
+    }
+
+    private fun showVoiceStatus(message: String, clearAfterMs: Long? = null) {
+        handler.removeCallbacks(clearStatusRunnable)
+        keyboardView?.statusMessage = message
+        if (clearAfterMs != null) handler.postDelayed(clearStatusRunnable, clearAfterMs)
+    }
+
+    /**
+     * Shows a message that must survive the microphone permission window closing.
+     * If the keyboard is hidden right now, onStartInputView puts it up when the keys return.
+     */
+    private fun showVoiceStatusOnReturn(message: String, clearAfterMs: Long) {
+        pendingStatus = message
+        pendingStatusMs = clearAfterMs
+        keyboardView?.statusMessage = message
+        handler.removeCallbacks(clearStatusRunnable)
+        handler.removeCallbacks(clearPendingRunnable)
+        handler.postDelayed(clearPendingRunnable, 5000L)
+        if (keyboardView?.windowVisibility == View.VISIBLE) {
+            pendingStatus = null
+            handler.postDelayed(clearStatusRunnable, clearAfterMs)
+        }
+    }
+
+    private fun commitVoiceText(text: String) {
+        val connection = currentInputConnection
+        if (connection == null) {
+            showVoiceStatus("No text box is open", clearAfterMs = 4000L)
+            return
+        }
+        connection.commitText(text, 1)
+        shiftTapCount = 0
+        lastShiftTapAt = 0L
+        if (shiftState != ShiftState.CAPS) {
+            shiftState = ShiftState.OFF
+            autoShift = false
+        }
+        updateAutoShift()
+    }
+
+    private val recognitionListener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {
+            if (voiceListening) showVoiceStatus("Listening…")
+        }
+
+        override fun onBeginningOfSpeech() {}
+
+        override fun onRmsChanged(rmsdB: Float) {}
+
+        override fun onBufferReceived(buffer: ByteArray?) {}
+
+        override fun onEndOfSpeech() {
+            if (voiceListening) showVoiceStatus("Working…")
+        }
+
+        override fun onPartialResults(partialResults: Bundle?) {
+            if (!voiceListening) return
+            val part = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull()?.trim()
+            if (!part.isNullOrEmpty()) showVoiceStatus(part)
+        }
+
+        override fun onResults(results: Bundle?) {
+            // Ignore late callbacks after the keyboard was hidden or the mic key was tapped again.
+            if (!voiceListening) return
+            finishListeningUi()
+            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull()?.trim()
+            if (text.isNullOrEmpty()) {
+                showVoiceStatus("No speech heard", clearAfterMs = 4000L)
+                return
+            }
+            handler.removeCallbacks(clearStatusRunnable)
+            keyboardView?.statusMessage = null
+            commitVoiceText(text)
+        }
+
+        override fun onError(error: Int) {
+            if (!voiceListening) return
+            finishListeningUi()
+            val message = when (error) {
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mic is off. Turn it on in Android Settings."
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech heard"
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
+                -> "Speech service error"
+                SpeechRecognizer.ERROR_AUDIO -> "Microphone error"
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech service is busy"
+                SpeechRecognizer.ERROR_CLIENT -> "Speech stopped"
+                else -> "Speech failed"
+            }
+            showVoiceStatus(message, clearAfterMs = 4000L)
+        }
+
+        override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
     /* ------------------------------------------------------------ auto shift */

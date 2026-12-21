@@ -12,6 +12,7 @@ enum class KeyRole {
     SPACE,
     ENTER,
     GEAR,
+    MIC,
 }
 
 /**
@@ -117,6 +118,9 @@ object KeyboardLayout {
     )
 
     val GEAR_KEY: KeySpec = KeySpec("gear", "", role = KeyRole.GEAR)
+
+    /** Microphone button in the toolbar. Starts voice typing. */
+    val MIC_KEY: KeySpec = KeySpec("mic", "", role = KeyRole.MIC)
 
     /** The rows to draw for a page. The number row only appears on the letters page. */
     fun rowsFor(page: KeyboardPage, showNumberRow: Boolean): List<List<KeySpec>> = when (page) {

@@ -130,7 +130,7 @@ class MainActivity : Activity() {
         addSpaced(
             tryCard,
             textView(
-                "Tap the box and type a sentence. The gear on the keyboard bar opens the look settings.",
+                "Tap the box and type a sentence. Slide across letter keys to swipe a word, or tap the mic in the keyboard bar to talk. The gear opens the look settings.",
                 14f,
                 COLOR_MUTED,
             ),
@@ -164,7 +164,7 @@ class MainActivity : Activity() {
         addSpaced(
             about,
             textView(
-                "Typing, looks and swipe typing. Slide a finger from letter to letter to spell a word, using the offline word list inside the app. No voice typing, no autocorrect and no suggestions yet. The vault bar will sit above the keys in a later piece.",
+                "Typing, looks, swipe typing and voice typing. Slide a finger from letter to letter to spell a word from the offline word list inside the app. Or tap the mic and speak: the phone's speech service turns speech into words. Swipe typing does not learn new words. No autocorrect and no suggestions yet. The vault bar will sit above the keys in a later piece.",
                 14f,
                 COLOR_MUTED,
             ),
@@ -172,7 +172,7 @@ class MainActivity : Activity() {
         )
         val version = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrNull() ?: "0.4.0"
+        }.getOrNull() ?: "0.5.0"
         addSpaced(about, textView("Buffy Keys v$version · piece 1", 13f, COLOR_MUTED), 12f)
         addSpaced(content, about, 14f)
     }

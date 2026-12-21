@@ -44,6 +44,20 @@ class KeyboardLayoutTest {
     }
 
     @Test
+    fun theToolbarHasAMicrophoneKeyAndAGearKey() {
+        assertEquals(KeyRole.MIC, KeyboardLayout.MIC_KEY.role)
+        assertEquals(KeyRole.GEAR, KeyboardLayout.GEAR_KEY.role)
+        assertEquals("mic", KeyboardLayout.MIC_KEY.id)
+        assertEquals("gear", KeyboardLayout.GEAR_KEY.id)
+        // Neither toolbar button types text on its own.
+        assertEquals("", KeyboardLayout.MIC_KEY.code)
+        assertEquals("", KeyboardLayout.GEAR_KEY.code)
+        // The mic button is a toolbar button, not part of the typed rows.
+        val keys = KeyboardLayout.keysFor(KeyboardPage.LETTERS, showNumberRow = false)
+        assertEquals(0, keys.count { it.role == KeyRole.MIC })
+    }
+
+    @Test
     fun everyLetterHasALongPressSymbol() {
         val letters = KeyboardLayout.keysFor(KeyboardPage.LETTERS, showNumberRow = false)
             .filter { it.role == KeyRole.LETTER }

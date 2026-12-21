@@ -4,5 +4,6 @@
     <string name="ime_label">Buffy Keys</string>
     <string name="ime_subtype_label">English (Buffy Keys)</string>
     <string name="settings_title">Buffy Keys settings</string>
-    <string name="about_line">No internet permission. No analytics, no ads, no accounts. Nothing you type leaves this phone.</string>
+    <string name="voice_permission_label">Microphone</string>
+    <string name="about_line">No internet permission. No analytics, no ads, no accounts. Typed and swiped text stays on this phone. Voice typing uses the phone\'s speech service.</string>
 </resources>

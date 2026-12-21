@@ -20,6 +20,18 @@ object SwipeDictionary {
     private var cachedKeys: Map<Char, SwipePoint>? = null
     private var cachedHeightPx: Float = 0f
 
+    /**
+     * Starts reading the word list on a background thread. Called when the
+     * keyboard opens, so the first swipe does not have to wait for the file.
+     */
+    fun prewarm(context: Context) {
+        if (cached != null) return
+        val app = context.applicationContext
+        val thread = Thread({ words(app) }, "buffy-dictionary")
+        thread.isDaemon = true
+        thread.start()
+    }
+
     fun words(context: Context): List<String> {
         cached?.let { return it }
         synchronized(this) {

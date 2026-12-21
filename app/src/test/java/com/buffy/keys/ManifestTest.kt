@@ -14,12 +14,15 @@ class ManifestTest {
     }
 
     @Test
-    fun theOnlyPermissionIsVibration() {
+    fun theOnlyPermissionsAreVibrationAndMicrophone() {
         val permissions = Regex("uses-permission[^>]*android:name=\"([^\"]+)\"")
             .findAll(manifest)
             .map { it.groupValues[1] }
             .toList()
-        assertEquals(listOf("android.permission.VIBRATE"), permissions)
+        assertEquals(
+            listOf("android.permission.VIBRATE", "android.permission.RECORD_AUDIO"),
+            permissions,
+        )
     }
 
     @Test
@@ -27,6 +30,21 @@ class ManifestTest {
         assertFalse(manifest.contains("android.permission.INTERNET"))
         assertFalse(manifest.contains("android.permission.ACCESS_NETWORK_STATE"))
         assertFalse(manifest.contains("android.permission.ACCESS_WIFI_STATE"))
+    }
+
+    @Test
+    fun theKeyboardCanSeeTheSpeechService() {
+        assertTrue(manifest.contains("android.speech.RecognitionService"))
+        assertTrue(manifest.contains("<queries>"))
+    }
+
+    @Test
+    fun thePermissionWindowIsPrivateAndHiddenFromRecents() {
+        assertTrue(manifest.contains("android:name=\".VoicePermissionActivity\""))
+        val activity = manifest.substringAfter("android:name=\".VoicePermissionActivity\"")
+            .substringBefore("/>")
+        assertTrue(activity.contains("android:exported=\"false\""))
+        assertTrue(activity.contains("android:excludeFromRecents=\"true\""))
     }
 
     @Test

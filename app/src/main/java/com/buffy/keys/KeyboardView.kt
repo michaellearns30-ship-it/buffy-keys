@@ -41,6 +41,9 @@ class KeyboardView(context: Context) : View(context) {
         fun onOpenSettings()
         fun onLongPressHaptic()
 
+        /** The microphone button in the toolbar was tapped. */
+        fun onVoice()
+
         /**
          * Called when a finger slides across letter keys and lifts. [path] is the
          * finger path in view pixels, [keys] the centre of every letter key, and
@@ -85,10 +88,29 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
 
+    /** True while the phone's speech service is listening. The mic button lights up. */
+    var listening: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    /** Short plain message shown on the toolbar in place of the app name. Null hides it. */
+    var statusMessage: String? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     private var settings = KeyboardSettings()
     private var background: Bitmap? = null
     private val hits = ArrayList<Hit>()
     private val gearRect = RectF()
+    private val micRect = RectF()
     private var layoutDirty = true
 
     private var pressed: Hit? = null
@@ -99,6 +121,8 @@ class KeyboardView(context: Context) : View(context) {
     private var swipePointerId = -1
     private var swipeStartLetter: Char? = null
     private val swipePath = ArrayList<SwipePoint>()
+    // Bitmap of the keys, drawn once when a swipe begins and reused for every move event.
+    private var swipeLayer: Bitmap? = null
     private val handler = Handler(Looper.getMainLooper())
     private val longPressRunnable = Runnable {
         val hit = pressed ?: return@Runnable
@@ -167,11 +191,13 @@ class KeyboardView(context: Context) : View(context) {
             y += keyH + rowGap
         }
         gearRect.set(w - sidePad - dpF(42f), dpF(3f), w - sidePad, toolbarHeight - dpF(3f))
+        micRect.set(gearRect.left - dpF(5f) - dpF(42f), dpF(3f), gearRect.left - dpF(5f), toolbarHeight - dpF(3f))
     }
 
     private fun hitAt(x: Float, y: Float): Hit? {
         ensureLayout()
         if (gearRect.contains(x, y)) return Hit(KeyboardLayout.GEAR_KEY, RectF(gearRect))
+        if (micRect.contains(x, y)) return Hit(KeyboardLayout.MIC_KEY, RectF(micRect))
         for (hit in hits) {
             if (hit.rect.contains(x, y)) return hit
         }
@@ -227,8 +253,7 @@ class KeyboardView(context: Context) : View(context) {
                 if (swiping) {
                     val index = event.findPointerIndex(swipePointerId)
                     if (index >= 0) {
-                        addSwipePoint(event.getX(index), event.getY(index))
-                        invalidate()
+                        if (addSwipePoint(event.getX(index), event.getY(index))) invalidate()
                     }
                     return true
                 }
@@ -237,17 +262,18 @@ class KeyboardView(context: Context) : View(context) {
                 if (index < 0) return true
                 val x = event.getX(index)
                 val y = event.getY(index)
-                val inside = if (hit.key.role == KeyRole.GEAR) {
-                    gearRect.contains(x, y)
-                } else {
-                    hit.rect.contains(x, y)
+                val inside = when (hit.key.role) {
+                    KeyRole.GEAR -> gearRect.contains(x, y)
+                    KeyRole.MIC -> micRect.contains(x, y)
+                    else -> hit.rect.contains(x, y)
                 }
                 if (!inside) {
                     // Sliding off a letter key starts a swipe; sliding off any other key cancels, as before.
-                    if (swipeStartLetter != null && page == KeyboardPage.LETTERS) {
-                        startSwipe(hit, event.getPointerId(index), x, y)
-                    }
+                    val canSwipe = swipeStartLetter != null && page == KeyboardPage.LETTERS
+                    if (canSwipe) startSwipe(hit, event.getPointerId(index), x, y)
                     cancelPressInternal(stopBackspace = true)
+                    // Freeze the keys in a bitmap now, so each move event only draws the trail.
+                    if (canSwipe) buildSwipeLayer()
                     invalidate()
                 }
                 return true
@@ -281,6 +307,7 @@ class KeyboardView(context: Context) : View(context) {
                             KeyRole.SYMBOLS -> listener?.onTogglePage()
                             KeyRole.ENTER -> listener?.onEnter()
                             KeyRole.GEAR -> listener?.onOpenSettings()
+                            KeyRole.MIC -> listener?.onVoice()
                             KeyRole.LETTER -> listener?.onText(
                                 ShiftLogic.letterOutput(key.code, shiftState),
                                 KeyRole.LETTER,
@@ -331,15 +358,31 @@ class KeyboardView(context: Context) : View(context) {
         addSwipePoint(x, y)
     }
 
-    private fun addSwipePoint(x: Float, y: Float) {
+    private fun addSwipePoint(x: Float, y: Float): Boolean {
         val gap = dpF(settings.keyHeightDp.toFloat()) * 0.08f
         val last = swipePath.lastOrNull()
         if (last != null) {
             val dx = x - last.x
             val dy = y - last.y
-            if (dx * dx + dy * dy < gap * gap) return
+            if (dx * dx + dy * dy < gap * gap) return false
         }
         swipePath.add(SwipePoint(x, y))
+        return true
+    }
+
+    private fun buildSwipeLayer() {
+        recycleSwipeLayer()
+        if (width <= 0 || height <= 0) return
+        val layer = runCatching {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        }.getOrNull() ?: return
+        drawKeyboard(Canvas(layer))
+        swipeLayer = layer
+    }
+
+    private fun recycleSwipeLayer() {
+        swipeLayer?.recycle()
+        swipeLayer = null
     }
 
     private fun endSwipe() {
@@ -347,6 +390,7 @@ class KeyboardView(context: Context) : View(context) {
         swipePointerId = -1
         swipeStartLetter = null
         swipePath.clear()
+        recycleSwipeLayer()
     }
 
     private fun finishSwipe(x: Float, y: Float) {
@@ -428,11 +472,33 @@ class KeyboardView(context: Context) : View(context) {
     }
     private val path = Path()
     private val popupRect = RectF()
+    private val arcRect = RectF()
     private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    // Made once. Creating a Typeface for every key on every redraw was wasted work.
+    private val regularTypeface = Typeface.create("sans-serif", Typeface.NORMAL)
+    private val mediumTypeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         ensureLayout()
+        // While a swipe is in progress the keys do not change, so draw the cached
+        // key layer and then only the amber trail. Much less work per move event.
+        val layer = swipeLayer
+        if (swiping && layer != null && !layer.isRecycled) {
+            canvas.drawBitmap(layer, 0f, 0f, null)
+        } else {
+            drawKeyboard(canvas)
+        }
+
+        drawSwipeTrail(canvas)
+
+        val hit = pressed
+        val alt = activeAlt
+        if (longPressActive && hit != null && alt != null) drawPopup(canvas, hit, alt)
+    }
+
+    /** Background, keys and toolbar. Everything except the swipe trail and the long-press popup. */
+    private fun drawKeyboard(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
 
@@ -451,13 +517,8 @@ class KeyboardView(context: Context) : View(context) {
 
         for (hit in hits) drawKey(canvas, hit)
         drawGear(canvas)
+        drawMic(canvas)
         drawToolbarLabel(canvas)
-
-        drawSwipeTrail(canvas)
-
-        val hit = pressed
-        val alt = activeAlt
-        if (longPressActive && hit != null && alt != null) drawPopup(canvas, hit, alt)
     }
 
     /** Amber line that follows the finger while a swipe word is being drawn. */
@@ -541,7 +602,7 @@ class KeyboardView(context: Context) : View(context) {
             KeyRole.NUMBER, KeyRole.SYMBOL -> drawCenteredText(
                 canvas, key.code, cx, cy, rect.height() * 0.42f, ink, medium = true,
             )
-            KeyRole.GEAR -> {}
+            KeyRole.GEAR, KeyRole.MIC -> {}
         }
     }
 
@@ -558,10 +619,7 @@ class KeyboardView(context: Context) : View(context) {
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.textSize = min(sizePx, dpF(26f))
         textPaint.color = color
-        textPaint.typeface = Typeface.create(
-            if (medium) "sans-serif-medium" else "sans-serif",
-            Typeface.NORMAL,
-        )
+        textPaint.typeface = if (medium) mediumTypeface else regularTypeface
         textPaint.setShadowLayer(dpF(2.5f), 0f, dpF(1f), 0xB0000000.toInt())
         val metrics = textPaint.fontMetrics
         val baseline = cy - (metrics.ascent + metrics.descent) / 2f
@@ -666,15 +724,81 @@ class KeyboardView(context: Context) : View(context) {
         canvas.drawCircle(cx, cy, 1.7f * u, iconPaint)
     }
 
+    private fun drawMic(canvas: Canvas) {
+        val keyPercent = settings.keyOpacity.coerceIn(0, 100)
+        val radius = keyCornerRadius()
+        fillPaint.style = Paint.Style.FILL
+        fillPaint.color = withAlpha(SPECIAL_FILL, keyPercent)
+        canvas.drawRoundRect(micRect, radius, radius, fillPaint)
+        if (listening) {
+            fillPaint.color = withAlpha(AMBER, 72)
+            canvas.drawRoundRect(micRect, radius, radius, fillPaint)
+        } else if (pressed?.key?.role == KeyRole.MIC) {
+            fillPaint.color = withAlpha(AMBER, 38)
+            canvas.drawRoundRect(micRect, radius, radius, fillPaint)
+        }
+        if (settings.keyBorder) {
+            strokePaint.color = withAlpha(BORDER, (keyPercent + 25).coerceAtMost(100))
+            strokePaint.strokeWidth = dpF(1f)
+            canvas.drawRoundRect(
+                micRect.left + dpF(0.5f),
+                micRect.top + dpF(0.5f),
+                micRect.right - dpF(0.5f),
+                micRect.bottom - dpF(0.5f),
+                radius,
+                radius,
+                strokePaint,
+            )
+        }
+
+        val cx = micRect.centerX()
+        val cy = micRect.centerY()
+        val u = dpF(1f)
+        val ink = if (listening) AMBER_INK else KEY_TEXT
+        iconPaint.style = Paint.Style.STROKE
+        iconPaint.strokeWidth = 2f * u
+        iconPaint.color = ink
+        // Capsule of the microphone.
+        canvas.drawRoundRect(
+            cx - 3.4f * u,
+            cy - 9.4f * u,
+            cx + 3.4f * u,
+            cy + 2.2f * u,
+            3.4f * u,
+            3.4f * u,
+            iconPaint,
+        )
+        // Cradle under the capsule, then the stand.
+        arcRect.set(cx - 7.4f * u, cy - 4.6f * u, cx + 7.4f * u, cy + 6.4f * u)
+        canvas.drawArc(arcRect, 0f, 180f, false, iconPaint)
+        canvas.drawLine(cx, cy + 6.4f * u, cx, cy + 10.6f * u, iconPaint)
+        canvas.drawLine(cx - 4.4f * u, cy + 10.6f * u, cx + 4.4f * u, cy + 10.6f * u, iconPaint)
+    }
+
     private fun drawToolbarLabel(canvas: Canvas) {
         textPaint.textAlign = Paint.Align.LEFT
         textPaint.textSize = dpF(13f)
-        textPaint.color = withAlpha(KEY_TEXT, 72)
-        textPaint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textPaint.typeface = mediumTypeface
         textPaint.setShadowLayer(dpF(2f), 0f, dpF(1f), 0xA0000000.toInt())
         val metrics = textPaint.fontMetrics
         val baseline = toolbarHeight / 2f - (metrics.ascent + metrics.descent) / 2f
-        canvas.drawText("Buffy Keys", sidePad + dpF(8f), baseline, textPaint)
+        val message = statusMessage
+        if (message.isNullOrEmpty()) {
+            textPaint.color = withAlpha(KEY_TEXT, 72)
+            canvas.drawText("Buffy Keys", sidePad + dpF(8f), baseline, textPaint)
+        } else {
+            // Short plain message in place of the app name, fitted to the space left of the buttons.
+            textPaint.color = if (listening) AMBER else KEY_TEXT
+            val maxWidth = micRect.left - sidePad - dpF(12f)
+            var shown = message.orEmpty()
+            if (textPaint.measureText(shown) > maxWidth) {
+                while (shown.length > 1 && textPaint.measureText(shown + "…") > maxWidth) {
+                    shown = shown.dropLast(1)
+                }
+                shown = shown.trimEnd() + "…"
+            }
+            canvas.drawText(shown, sidePad + dpF(8f), baseline, textPaint)
+        }
         textPaint.clearShadowLayer()
         textPaint.textAlign = Paint.Align.CENTER
     }
@@ -696,7 +820,7 @@ class KeyboardView(context: Context) : View(context) {
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.textSize = min(rect.height() * 0.55f, dpF(28f))
         textPaint.color = AMBER_INK
-        textPaint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textPaint.typeface = mediumTypeface
         textPaint.clearShadowLayer()
         val metrics = textPaint.fontMetrics
         val baseline = popupRect.centerY() - (metrics.ascent + metrics.descent) / 2f

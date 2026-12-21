@@ -1,11 +1,23 @@
-<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-      The only permission is vibration. Buffy Keys has NO INTERNET permission.
-      Nothing typed here can leave the phone.
+      Two permissions in total:
+      - VIBRATE: key press vibration (since v0.1.0).
+      - RECORD_AUDIO: voice typing, new in v0.5.0. It is asked for only when the
+        microphone button on the keyboard is tapped.
+      Buffy Keys has NO INTERNET permission. Typed and swiped text stays on the
+      phone. Voice typing hands the microphone audio to the phone's own speech
+      service app, which does the listening.
     -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <queries>
+        <!-- Android 11 and newer: lets the keyboard find the phone's speech service. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -39,6 +51,14 @@
             android:label="@string/settings_title"
             android:parentActivityName=".SettingsActivity"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- Invisible window that asks for the microphone permission when the mic key is tapped. -->
+        <activity
+            android:name=".VoicePermissionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/voice_permission_label"
+            android:theme="@style/VoicePermissionTheme" />
 
         <service
             android:name=".BuffyImeService"

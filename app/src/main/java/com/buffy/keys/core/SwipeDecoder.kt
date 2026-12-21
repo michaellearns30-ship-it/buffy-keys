@@ -51,6 +51,14 @@ class SwipeDecoder(keyCentres: Map<Char, SwipePoint>, keyHeightPx: Float, words:
         }
     }
 
+    /**
+     * Entries grouped by first and last letter. A swipe can only match a word
+     * with the same start and end letter, so the search looks only at that group.
+     */
+    private val byEnds: Map<Int, List<Entry>> = entries.groupBy { endsKey(it.word.first(), it.word.last()) }
+
+    private fun endsKey(first: Char, last: Char): Int = (first.code shl 16) or last.code
+
     /** One candidate word and its score. A lower score is a better match. */
     data class Match(val word: String, val score: Float)
 
@@ -69,11 +77,9 @@ class SwipeDecoder(keyCentres: Map<Char, SwipePoint>, keyHeightPx: Float, words:
         for (i in 1 until points.size) pathLength += distance(points[i - 1], points[i])
         if (pathLength < MIN_PATH_UNITS) return emptyList()
 
+        val candidates = byEnds[endsKey(first, last)] ?: return emptyList()
         val scored = ArrayList<Match>()
-        for (entry in entries) {
-            val word = entry.word
-            if (word.first() != first || word.last() != last) continue
-
+        for (entry in candidates) {
             // Distance from each letter key of the word to the nearest point on the finger path.
             var fromPath = 0f
             for (centre in entry.centres) {

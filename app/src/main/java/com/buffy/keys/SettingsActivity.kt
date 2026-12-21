@@ -337,7 +337,7 @@ class SettingsActivity : Activity() {
         addSpaced(
             card,
             textView(
-                "Typing, looks and swipe typing. Slide a finger from letter to letter to spell a word, using the offline word list inside the app. No voice typing, no autocorrect and no suggestions yet. The vault bar will sit above the keys in a later piece.",
+                "Typing, looks, swipe typing and voice typing. Slide a finger from letter to letter to spell a word from the offline word list inside the app. Or tap the mic and speak: the phone's speech service turns speech into words. Swipe typing does not learn new words. No autocorrect and no suggestions yet. The vault bar will sit above the keys in a later piece.",
                 14f,
                 COLOR_MUTED,
             ),

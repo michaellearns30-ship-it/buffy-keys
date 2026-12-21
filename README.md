@@ -1,11 +1,46 @@
 # Buffy Keys
 
 A personal Android keyboard for Mike's OnePlus 12 (Android 15). It is a real
-`InputMethodService` keyboard written in Kotlin. It does typing, looks and
-swipe typing. The vault bar comes in a later piece.
+`InputMethodService` keyboard written in Kotlin. It does typing, looks, swipe
+typing and voice typing. The vault bar comes in a later piece.
 
-**No internet permission. No analytics, no ads, no accounts. Nothing typed
-leaves the phone.** The only manifest permission is `VIBRATE`.
+**No internet permission. No analytics, no ads, no accounts. Typed and swiped
+text stays on the phone.** The manifest asks for two permissions: `VIBRATE`
+(key press vibration) and `RECORD_AUDIO` (microphone, for voice typing; it is
+asked for only when the mic button is tapped).
+
+## What v0.5.0 changes
+
+- **Voice typing.** A mic button sits on the keyboard toolbar, left of the
+  gear. Tap it and speak. The phone's own speech service listens and the
+  words go into the text box. While it listens, the mic button glows amber and
+  the toolbar says "Listening…" and shows words as they come. Tap the mic
+  again to stop. Recognition needs the phone's speech service (for example
+  Google's). If the phone has no speech service, the toolbar shows the plain
+  message "No speech service on this phone". Other short toolbar messages
+  cover no speech heard, speech service errors and microphone errors.
+- **One new permission: `RECORD_AUDIO`.** It is the only new permission in
+  this pass and the only one besides `VIBRATE`. It is not asked at install or
+  at start-up. It is asked the first time you tap the mic button. If you say
+  no, the toolbar says "Mic is off. Turn it on in Android Settings." Swipe
+  typing, tap typing and settings keep working as before.
+- **Who hears the speech.** Buffy Keys has no internet permission and sends
+  nothing. The microphone audio goes to the speech service app on the phone
+  (for example Google), which turns it into words. That app does its own
+  listening and may use its own internet connection. Buffy Keys only receives
+  the finished words.
+- **Swipe typing is faster.** Four small changes for the lag Mike felt on the
+  OnePlus 12: the keys are drawn once into a bitmap when a swipe begins and
+  every move event only draws the amber trail; the word search looks only at
+  words with the same first and last letter; the offline word list is read on
+  a background thread when the keyboard opens instead of on the first swipe;
+  fonts are created once instead of on every redraw. The swipe scoring and
+  word list are unchanged.
+- Swipe typing still does not learn words. It uses the same fixed 9,866-word
+  list inside the APK.
+- Everything else is the same as v0.4.0: taps, swipe typing, sharp square
+  keys, key-height slider 28 to 64 dp, picture fit editor, fixed preview width
+  and no white border. No voice recording, no clipboard and no vault bar.
 
 ## What v0.4.0 changes
 
@@ -51,7 +86,7 @@ leaves the phone.** The only manifest permission is `VIBRATE`.
   move up/down (-50% to +50%). Apply saves the picture and its fit; Cancel
   keeps the old picture and fit. "Adjust fit and position" reopens the editor
   later. The fit values are saved with the picture and come back.
-- The two opacity sliders are unchanged. No voice typing was added.
+- The two opacity sliders are unchanged. Voice typing was added later, in v0.5.0.
 
 ## What piece 1 does
 
@@ -70,7 +105,9 @@ leaves the phone.** The only manifest permission is `VIBRATE`.
 - Gear on the keyboard bar opens the app's look settings.
 - Swipe typing: slide from letter to letter and lift to type a word from the
   offline word list inside the app.
-- Not yet: voice typing, autocorrect, suggestions, clipboard history, emoji
+- Mic button on the toolbar: tap it to start the phone's speech service and
+  put the spoken words into the text box.
+- Not yet: voice recording, autocorrect, suggestions, clipboard history, emoji
   picker, and the vault bar.
 
 ## Look and typing settings
@@ -106,8 +143,9 @@ show little or nothing behind it.
 
 The GitHub Action in `.github/workflows/release.yml` runs on every push to
 `main`. It runs the unit tests, builds a signed release APK, checks with
-`aapt2` that the APK does not ask for `android.permission.INTERNET`, and
-attaches the APK and its SHA-256 to a GitHub release.
+`aapt2` that the APK asks for exactly two permissions (`VIBRATE` and
+`RECORD_AUDIO`) and never for `android.permission.INTERNET`, and attaches the
+APK and its SHA-256 to a GitHub release.
 
 Local build:
 
@@ -130,7 +168,7 @@ deleted: a new key would need the old app uninstalled first.
 
 ## Install on the phone
 
-1. Open the APK link in Brave and download `buffy-keys-v0.4.0.apk`.
+1. Open the APK link in Brave and download `buffy-keys-v0.5.0.apk`.
 2. If Android asks, allow Brave to install unknown apps for this one install.
 3. Open **Buffy Keys**.
 4. Tap **Open keyboard settings**, then go to **Settings → System → Keyboards →
@@ -143,11 +181,19 @@ On some phones the settings page is called **On-screen keyboard** or
 
 ## Privacy
 
-- Manifest permission: `android.permission.VIBRATE` only.
+- Manifest permissions: `android.permission.VIBRATE` (key vibration) and
+  `android.permission.RECORD_AUDIO` (microphone, for voice typing; asked for
+  only when the mic button is tapped). These are the only two.
 - No `INTERNET`, no network library, no ads, no analytics, no accounts.
 - Settings live in the app's private `SharedPreferences`.
 - The background picture lives in the app's private files folder.
-- Typed text goes only to the current app through Android's `InputConnection`.
+- Typed and swiped text goes only to the current app through Android's
+  `InputConnection`. Swipe typing uses the word list inside the APK.
+- Voice typing: Buffy Keys starts the phone's speech service with the system
+  speech API and receives the finished words. The microphone audio goes to the
+  phone's speech service app (for example Google), which may use its own
+  internet connection. Buffy Keys itself has no internet permission and sends
+  nothing.
 - `android:allowBackup="false"` keeps app data out of cloud backup.
 
 ## Code layout
@@ -158,8 +204,9 @@ app/src/main/java/com/buffy/keys/
   SettingsActivity.kt      every look and typing setting, live preview, picture picker
   PictureEditorActivity.kt picture fit editor: drag, zoom, turn, position, Apply/Cancel
   KeyboardPreviewView.kt   live preview drawn over a fake page, with the picture fit
-  BuffyImeService.kt       InputMethodService: typing, Shift, auto-cap, repeat, feedback
-  KeyboardView.kt          Canvas keyboard: drawing, touch, long-press bubbles, swipe trail
+  BuffyImeService.kt       InputMethodService: typing, Shift, auto-cap, repeat, feedback, voice typing
+  VoicePermissionActivity.kt  invisible window that asks for the mic permission when the mic key is tapped
+  KeyboardView.kt          Canvas keyboard: drawing, touch, long-press bubbles, swipe trail, mic key
   SwipeDictionary.kt       loads the offline word list from the APK assets
   PictureLayer.kt          draws the background picture with zoom, turn and position
   KeyboardPrefs.kt         SharedPreferences read/write
@@ -196,7 +243,9 @@ The future vault bar has a reserved place above the keyboard toolbar and keys:
 
 This is a simple personal keyboard, not a commercial one. Swipe typing picks
 one word from the 9,866-word list in the APK; names, rare words and words not
-in the list are not found. It has no voice typing, no autocorrect, no
+in the list are not found. It does not learn new words. Voice typing needs the
+phone's speech service; it adds no punctuation of its own and stops when you
+leave the text box. It has no voice recording, no autocorrect, no
 suggestions, no emoji picker, no clipboard history, and no themes beyond the
 settings above. The canvas keys do not expose
 each letter to TalkBack. How see-through the keyboard looks depends on what
