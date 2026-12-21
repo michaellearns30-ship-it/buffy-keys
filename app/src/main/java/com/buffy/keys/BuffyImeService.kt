@@ -26,6 +26,7 @@ import com.buffy.keys.core.KeyboardPage
 import com.buffy.keys.core.KeyboardSettings
 import com.buffy.keys.core.ShiftLogic
 import com.buffy.keys.core.ShiftState
+import com.buffy.keys.core.SwipePoint
 import com.buffy.keys.core.VibrationStrength
 
 /**
@@ -220,6 +221,28 @@ class BuffyImeService : InputMethodService(), KeyboardView.Listener {
             autoShift = false
         }
         updateAutoShift()
+    }
+
+    /**
+     * A swipe across the letter keys. The offline word list inside the APK picks
+     * the word; Shift gives a capital first letter and caps lock gives all capitals.
+     * Nothing is sent anywhere: the word goes only into the current text field.
+     */
+    override fun onSwipe(
+        path: List<SwipePoint>,
+        keys: Map<Char, SwipePoint>,
+        keyHeightPx: Float,
+        start: Char,
+        end: Char,
+    ) {
+        val decoder = SwipeDictionary.decoder(this, keys, keyHeightPx) ?: return
+        val word = decoder.decode(path, start, end, limit = 1).firstOrNull() ?: return
+        val output = when (shiftState) {
+            ShiftState.OFF -> word
+            ShiftState.SHIFT -> word.replaceFirstChar { it.uppercaseChar() }
+            ShiftState.CAPS -> word.uppercase()
+        }
+        onText(output, KeyRole.LETTER)
     }
 
     override fun onBackspaceDown() {

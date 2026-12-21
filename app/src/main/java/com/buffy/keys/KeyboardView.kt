@@ -19,6 +19,7 @@ import com.buffy.keys.core.KeyboardPage
 import com.buffy.keys.core.KeyboardSettings
 import com.buffy.keys.core.ShiftLogic
 import com.buffy.keys.core.ShiftState
+import com.buffy.keys.core.SwipePoint
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -39,6 +40,19 @@ class KeyboardView(context: Context) : View(context) {
         fun onEnter()
         fun onOpenSettings()
         fun onLongPressHaptic()
+
+        /**
+         * Called when a finger slides across letter keys and lifts. [path] is the
+         * finger path in view pixels, [keys] the centre of every letter key, and
+         * [start] and [end] the letters where the finger touched down and lifted.
+         */
+        fun onSwipe(
+            path: List<SwipePoint>,
+            keys: Map<Char, SwipePoint>,
+            keyHeightPx: Float,
+            start: Char,
+            end: Char,
+        )
     }
 
     private data class Hit(val key: KeySpec, val rect: RectF)
@@ -81,6 +95,10 @@ class KeyboardView(context: Context) : View(context) {
     private var pressedPointerId = -1
     private var longPressActive = false
     private var activeAlt: String? = null
+    private var swiping = false
+    private var swipePointerId = -1
+    private var swipeStartLetter: Char? = null
+    private val swipePath = ArrayList<SwipePoint>()
     private val handler = Handler(Looper.getMainLooper())
     private val longPressRunnable = Runnable {
         val hit = pressed ?: return@Runnable
@@ -187,6 +205,15 @@ class KeyboardView(context: Context) : View(context) {
                 pressedPointerId = event.getPointerId(0)
                 longPressActive = false
                 activeAlt = null
+                swiping = false
+                swipePointerId = -1
+                swipePath.clear()
+                // Only a letter key on the letters page can begin a swipe word.
+                swipeStartLetter = if (hit.key.role == KeyRole.LETTER && page == KeyboardPage.LETTERS) {
+                    hit.key.code.firstOrNull()
+                } else {
+                    null
+                }
                 if (hit.key.role == KeyRole.BACKSPACE) {
                     listener?.onBackspaceDown()
                 } else if (hit.key.alt != null && hit.key.role != KeyRole.GEAR) {
@@ -197,6 +224,14 @@ class KeyboardView(context: Context) : View(context) {
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (swiping) {
+                    val index = event.findPointerIndex(swipePointerId)
+                    if (index >= 0) {
+                        addSwipePoint(event.getX(index), event.getY(index))
+                        invalidate()
+                    }
+                    return true
+                }
                 val hit = pressed ?: return true
                 val index = event.findPointerIndex(pressedPointerId)
                 if (index < 0) return true
@@ -208,6 +243,10 @@ class KeyboardView(context: Context) : View(context) {
                     hit.rect.contains(x, y)
                 }
                 if (!inside) {
+                    // Sliding off a letter key starts a swipe; sliding off any other key cancels, as before.
+                    if (swipeStartLetter != null && page == KeyboardPage.LETTERS) {
+                        startSwipe(hit, event.getPointerId(index), x, y)
+                    }
                     cancelPressInternal(stopBackspace = true)
                     invalidate()
                 }
@@ -215,6 +254,13 @@ class KeyboardView(context: Context) : View(context) {
             }
 
             MotionEvent.ACTION_UP -> {
+                if (swiping) {
+                    val index = event.findPointerIndex(swipePointerId)
+                    if (index >= 0) finishSwipe(event.getX(index), event.getY(index))
+                    endSwipe()
+                    invalidate()
+                    return true
+                }
                 val hit = pressed
                 val key = hit?.key
                 val alt = activeAlt
@@ -249,6 +295,7 @@ class KeyboardView(context: Context) : View(context) {
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                endSwipe()
                 cancelPressInternal(stopBackspace = true)
                 invalidate()
                 return true
@@ -267,10 +314,100 @@ class KeyboardView(context: Context) : View(context) {
         if (stopBackspace && hit?.key?.role == KeyRole.BACKSPACE) listener?.onBackspaceUp()
     }
 
-    /** Stops any press or repeat when the keyboard goes away. */
+    /** Stops any press, repeat or swipe when the keyboard goes away. */
     fun cancelPresses() {
+        endSwipe()
         cancelPressInternal(stopBackspace = true)
         invalidate()
+    }
+
+    /* ----------------------------------------------------------------- swipe */
+
+    private fun startSwipe(hit: Hit, pointerId: Int, x: Float, y: Float) {
+        swiping = true
+        swipePointerId = pointerId
+        swipePath.clear()
+        swipePath.add(SwipePoint(hit.rect.centerX(), hit.rect.centerY()))
+        addSwipePoint(x, y)
+    }
+
+    private fun addSwipePoint(x: Float, y: Float) {
+        val gap = dpF(settings.keyHeightDp.toFloat()) * 0.08f
+        val last = swipePath.lastOrNull()
+        if (last != null) {
+            val dx = x - last.x
+            val dy = y - last.y
+            if (dx * dx + dy * dy < gap * gap) return
+        }
+        swipePath.add(SwipePoint(x, y))
+    }
+
+    private fun endSwipe() {
+        swiping = false
+        swipePointerId = -1
+        swipeStartLetter = null
+        swipePath.clear()
+    }
+
+    private fun finishSwipe(x: Float, y: Float) {
+        val start = swipeStartLetter ?: return
+        if (page != KeyboardPage.LETTERS) return
+        ensureLayout()
+        val last = swipePath.lastOrNull()
+        if (last == null || last.x != x || last.y != y) swipePath.add(SwipePoint(x, y))
+        val letterHits = hits.filter { it.key.role == KeyRole.LETTER }
+        if (letterHits.isEmpty()) return
+
+        // Lifting on a control key (space, backspace, enter, and so on) is not a swipe word.
+        val endHit = hitAt(x, y)
+        val endLetter: Char = when {
+            endHit != null && endHit.key.role == KeyRole.LETTER -> endHit.key.code.first()
+            endHit != null -> return
+            else -> {
+                // Lifted in a small gap: use the nearest letter key if the finger is still on the keys.
+                val top = letterHits.minOf { it.rect.top }
+                val bottom = letterHits.maxOf { it.rect.bottom }
+                if (y < top - rowGap || y > bottom + rowGap) return
+                val nearest = letterHits.minByOrNull { squaredDistanceToRect(x, y, it.rect) } ?: return
+                nearest.key.code.first()
+            }
+        }
+
+        // A swipe word needs at least two different letter keys under the finger.
+        val visited = HashSet<Char>()
+        visited.add(start)
+        visited.add(endLetter)
+        for (index in swipePath.indices) {
+            val point = swipePath[index]
+            for (h in letterHits) {
+                val insidePoint = h.rect.contains(point.x, point.y)
+                val insideMid = index > 0 && squaredDistanceToRect(
+                    (swipePath[index - 1].x + point.x) / 2f,
+                    (swipePath[index - 1].y + point.y) / 2f,
+                    h.rect,
+                ) == 0f
+                if (insidePoint || insideMid) visited.add(h.key.code.first())
+            }
+        }
+        if (visited.size < 2) return
+
+        val centres = HashMap<Char, SwipePoint>()
+        for (h in letterHits) centres[h.key.code.first()] = SwipePoint(h.rect.centerX(), h.rect.centerY())
+        listener?.onSwipe(swipePath.toList(), centres, dpF(settings.keyHeightDp.toFloat()), start, endLetter)
+    }
+
+    private fun squaredDistanceToRect(x: Float, y: Float, rect: RectF): Float {
+        val dx = when {
+            x < rect.left -> rect.left - x
+            x > rect.right -> x - rect.right
+            else -> 0f
+        }
+        val dy = when {
+            y < rect.top -> rect.top - y
+            y > rect.bottom -> y - rect.bottom
+            else -> 0f
+        }
+        return dx * dx + dy * dy
     }
 
     /* --------------------------------------------------------------- drawing */
@@ -291,6 +428,7 @@ class KeyboardView(context: Context) : View(context) {
     }
     private val path = Path()
     private val popupRect = RectF()
+    private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -315,9 +453,27 @@ class KeyboardView(context: Context) : View(context) {
         drawGear(canvas)
         drawToolbarLabel(canvas)
 
+        drawSwipeTrail(canvas)
+
         val hit = pressed
         val alt = activeAlt
         if (longPressActive && hit != null && alt != null) drawPopup(canvas, hit, alt)
+    }
+
+    /** Amber line that follows the finger while a swipe word is being drawn. */
+    private fun drawSwipeTrail(canvas: Canvas) {
+        if (!swiping || swipePath.size < 2) return
+        trailPaint.style = Paint.Style.STROKE
+        trailPaint.strokeCap = Paint.Cap.ROUND
+        trailPaint.strokeJoin = Paint.Join.ROUND
+        trailPaint.strokeWidth = dpF(3f)
+        trailPaint.color = withAlpha(AMBER, 190)
+        path.reset()
+        path.moveTo(swipePath[0].x, swipePath[0].y)
+        for (index in 1 until swipePath.size) path.lineTo(swipePath[index].x, swipePath[index].y)
+        canvas.drawPath(path, trailPaint)
+        trailPaint.style = Paint.Style.FILL
+        canvas.drawCircle(swipePath.last().x, swipePath.last().y, dpF(5f), trailPaint)
     }
 
     /** Round keys have soft corners. Square keys have a radius of 0, so edges are straight. */

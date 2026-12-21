@@ -1,11 +1,25 @@
 # Buffy Keys
 
 A personal Android keyboard for Mike's OnePlus 12 (Android 15). It is a real
-`InputMethodService` keyboard written in Kotlin. Piece 1 is typing and looks.
-The vault bar comes in a later piece.
+`InputMethodService` keyboard written in Kotlin. It does typing, looks and
+swipe typing. The vault bar comes in a later piece.
 
 **No internet permission. No analytics, no ads, no accounts. Nothing typed
 leaves the phone.** The only manifest permission is `VIBRATE`.
+
+## What v0.4.0 changes
+
+- **Swipe typing.** Slide a finger from letter to letter to spell a word, then
+  lift. The keyboard picks the word from a word list inside the APK (9,866
+  common English words). It works fully offline: no network, no new
+  permissions, no voice recording. While you slide, an amber line follows
+  your finger. Tap typing works exactly as before: a touch that stays on one
+  key still types that key; only a slide across two or more letter keys is
+  read as a swipe word. Shift gives a capital first letter and caps lock
+  gives all capitals. A swipe word is inserted as one word; it does not add
+  a space by itself.
+- Everything else is the same as v0.3.0: sharp square keys, key-height slider
+  28 to 64 dp, picture fit editor, fixed preview width and no white border.
 
 ## What v0.3.0 changes
 
@@ -54,8 +68,10 @@ leaves the phone.** The only manifest permission is `VIBRATE`.
 - Launcher screen with turn-on steps, a button that opens Android's keyboard
   settings, a button that opens the keyboard picker, and a test text box.
 - Gear on the keyboard bar opens the app's look settings.
-- Not in piece 1: swipe typing, voice typing, autocorrect, suggestions,
-  clipboard history, emoji picker, and the vault bar.
+- Swipe typing: slide from letter to letter and lift to type a word from the
+  offline word list inside the app.
+- Not yet: voice typing, autocorrect, suggestions, clipboard history, emoji
+  picker, and the vault bar.
 
 ## Look and typing settings
 
@@ -114,7 +130,7 @@ deleted: a new key would need the old app uninstalled first.
 
 ## Install on the phone
 
-1. Open the APK link in Brave and download `buffy-keys-v0.3.0.apk`.
+1. Open the APK link in Brave and download `buffy-keys-v0.4.0.apk`.
 2. If Android asks, allow Brave to install unknown apps for this one install.
 3. Open **Buffy Keys**.
 4. Tap **Open keyboard settings**, then go to **Settings → System → Keyboards →
@@ -143,7 +159,8 @@ app/src/main/java/com/buffy/keys/
   PictureEditorActivity.kt picture fit editor: drag, zoom, turn, position, Apply/Cancel
   KeyboardPreviewView.kt   live preview drawn over a fake page, with the picture fit
   BuffyImeService.kt       InputMethodService: typing, Shift, auto-cap, repeat, feedback
-  KeyboardView.kt          Canvas keyboard: drawing, touch, long-press bubbles
+  KeyboardView.kt          Canvas keyboard: drawing, touch, long-press bubbles, swipe trail
+  SwipeDictionary.kt       loads the offline word list from the APK assets
   PictureLayer.kt          draws the background picture with zoom, turn and position
   KeyboardPrefs.kt         SharedPreferences read/write
   BackgroundImage.kt       copy, shrink, load, pending file and delete the picture
@@ -152,11 +169,15 @@ app/src/main/java/com/buffy/keys/
     KeyboardLayout.kt      pure Kotlin QWERTY / symbols layouts and long-press symbols
     Settings.kt            pure Kotlin settings model, defaults, clamps, colours
     ShiftLogic.kt          pure Kotlin Shift state machine and sentence-start check
+    SwipeDecoder.kt        pure Kotlin swipe word picker and word-list parser
+app/src/main/assets/
+  dictionary.txt           offline word list, one word per line, most common first
 app/src/test/java/com/buffy/keys/
   ManifestTest.kt          permission list, no INTERNET
   core/KeyboardLayoutTest.kt
   core/SettingsTest.kt
   core/ShiftLogicTest.kt
+  core/SwipeDecoderTest.kt swipe words, odd paths and word-list checks
 ```
 
 ## Vault bar hook
@@ -173,8 +194,10 @@ The future vault bar has a reserved place above the keyboard toolbar and keys:
 
 ## Limits
 
-This is a simple personal keyboard, not a commercial one. It has no swipe or
-voice typing, no autocorrect, no suggestions, no emoji picker, no clipboard
-history, and no themes beyond the settings above. The canvas keys do not expose
+This is a simple personal keyboard, not a commercial one. Swipe typing picks
+one word from the 9,866-word list in the APK; names, rare words and words not
+in the list are not found. It has no voice typing, no autocorrect, no
+suggestions, no emoji picker, no clipboard history, and no themes beyond the
+settings above. The canvas keys do not expose
 each letter to TalkBack. How see-through the keyboard looks depends on what
 the app behind it draws in the keyboard area.
