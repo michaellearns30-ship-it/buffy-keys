@@ -1,8 +1,6 @@
 name: Build Buffy Keys APK
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -52,6 +50,15 @@ jobs:
             echo "ERROR: INTERNET permission found in APK"
             exit 1
           fi
+          if ! grep -q "android.permission.RECORD_AUDIO" permissions.txt; then
+            echo "ERROR: RECORD_AUDIO permission missing from APK"
+            exit 1
+          fi
+          COUNT=$(grep -c "android.permission" permissions.txt || true)
+          if [ "$COUNT" -ne 2 ]; then
+            echo "ERROR: expected 2 permissions (VIBRATE, RECORD_AUDIO), found $COUNT"
+            exit 1
+          fi
           VERSION=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p out
@@ -67,7 +74,7 @@ jobs:
         run: |
           gh release view "v${VERSION}" > /dev/null 2>&1 || \
             gh release create "v${VERSION}" --target main --title "Buffy Keys v${VERSION}" \
-              --notes "v${VERSION}. Adds swipe typing: slide a finger from letter to letter to spell a word. It works offline from a word list inside the APK (9,866 common English words). Tap typing works as before. Same as v0.3.0: sharp square keys, key-height slider (28 to 64 dp, default 40 dp), picture fit editor with zoom, turn and move, fixed preview width and no pale border. No internet permission, no analytics, no ads, no accounts. No voice typing, autocorrect or suggestions yet."
+              --notes "v${VERSION}. Adds voice typing: tap the mic button in the keyboard bar and speak. The words go into the text box through the phone's own speech service. If the phone has no speech service, the keyboard shows a short plain message. NEW PERMISSION: RECORD_AUDIO (microphone). This is the one new permission, added in v0.5.0. It is asked for only when the mic button is tapped. VIBRATE is the only other permission. Buffy Keys still has NO INTERNET permission. The phone's speech service app (for example Google) does the listening and may use its own connection; Buffy Keys sends nothing. Swipe typing is faster: the keys are drawn once per swipe, the word search only looks at words with the same first and last letter, the word list loads when the keyboard opens, and fonts are made once. Same as v0.4.0: tap typing, offline swipe typing from a word list inside the APK (9,866 words), sharp square keys, key-height slider (28 to 64 dp, default 40 dp), picture fit editor with zoom, turn and move, fixed preview width and no pale border. Swipe typing does not learn new words. No voice recording, no clipboard, no vault bar, no autocorrect or suggestions yet."
           cat permissions.txt >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Attach APK to release
