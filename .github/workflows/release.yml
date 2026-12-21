@@ -1,8 +1,6 @@
 name: Build Buffy Keys APK
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -67,7 +65,7 @@ jobs:
         run: |
           gh release view "v${VERSION}" > /dev/null 2>&1 || \
             gh release create "v${VERSION}" --target main --title "Buffy Keys v${VERSION}" \
-              --notes "v${VERSION}. Preview fixes: the Key height slider now changes only the key height, the preview keyboard keeps the phone's full width, and the pale edge around the preview keyboard is gone. Same as v0.2.0: true square keys, key height slider (28 to 64 dp, default 40 dp) and picture fit editor with zoom, turn and move (saved with the picture). No internet permission, no analytics, no ads, no accounts. No voice typing yet."
+              --notes "v${VERSION}. Adds swipe typing: slide a finger from letter to letter to spell a word. It works offline from a word list inside the APK (9,866 common English words). Tap typing works as before. Same as v0.3.0: sharp square keys, key-height slider (28 to 64 dp, default 40 dp), picture fit editor with zoom, turn and move, fixed preview width and no pale border. No internet permission, no analytics, no ads, no accounts. No voice typing, autocorrect or suggestions yet."
           cat permissions.txt >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Attach APK to release
