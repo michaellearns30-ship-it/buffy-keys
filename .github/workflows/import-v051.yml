@@ -1,0 +1,39 @@
+name: Import v0.5.1 source
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download and verify source
+        run: |
+          EXPECTED=5059c59f620a4db4916378e454aa33006a7e7e61475db90749d78ece68dfb410
+          curl -fsSL -m 60 -X POST -o /tmp/src.zip https://temp.sh/LCgZW/v051-src.zip
+          echo "$EXPECTED  /tmp/src.zip" | sha256sum -c -
+          unzip -l /tmp/src.zip
+          unzip -o -q /tmp/src.zip -d .
+          git checkout HEAD -- .github/workflows/release.yml
+          test ! -e keystore/buffy-keys.p12
+          grep -n "versionName" app/build.gradle.kts
+          grep -n "BUFFY_KEYS_KEYSTORE_FILE" app/build.gradle.kts
+          grep -n "0.5.1" app/src/main/java/com/buffy/keys/MainActivity.kt
+          rm -f .github/workflows/import-v051.yml
+
+      - name: Commit v0.5.1 source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Buffy Keys v0.5.1: move signing key out of the repo"
+          git push
