@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "com.buffy.keys"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.buffy.keys"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 6
-        versionName = "0.5.1"
+        targetSdk = 36
+        versionCode = 7
+        versionName = "0.5.2"
     }
 
     signingConfigs {

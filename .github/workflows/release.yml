@@ -41,10 +41,10 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Ensure Android platform 35
+      - name: Ensure Android platform 36
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" > /dev/null 2>&1 || true
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
@@ -117,6 +117,11 @@ jobs:
             echo "ERROR: expected 2 permissions (VIBRATE, RECORD_AUDIO), found $COUNT"
             exit 1
           fi
+          TARGET_SDK=$("$AAPT" dump badging "$APK" | grep -oE "targetSdkVersion:'[0-9]+'" | head -1 | grep -oE '[0-9]+')
+          if [ "$TARGET_SDK" != "36" ]; then
+            echo "ERROR: targetSdkVersion is $TARGET_SDK, expected 36"
+            exit 1
+          fi
           VERSION=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p out
@@ -128,6 +133,8 @@ jobs:
           ls -l
           {
             echo "## Signed APK check"
+            echo
+            echo "Version: \`${VERSION}\` · targetSdk: \`${TARGET_SDK}\`"
             echo
             echo "Certificate SHA-256: \`${CERT_SHA256}\`"
             echo
@@ -168,7 +175,7 @@ jobs:
         run: |
           gh release view "v${VERSION}" > /dev/null 2>&1 || \
             gh release create "v${VERSION}" --target main --title "Buffy Keys v${VERSION}" \
-              --notes "v0.5.1 security fix: new release signing key. The old signing key was in the public repo with its password, so it is treated as leaked and is dead. Because the signing key changed, Android will not install this version over v0.5.0 or older. Uninstall the old Buffy Keys first, then install this APK fresh. Uninstalling removes the saved settings and background picture. This release changes the signing key only: same features and same two permissions as v0.5.0 (VIBRATE and RECORD_AUDIO, no INTERNET). Tap typing, offline swipe typing from the 9,866-word list inside the APK, voice typing through the phone's speech service, sharp square keys, key-height slider (28 to 64 dp, default 40 dp), picture fit editor with zoom, turn and move, fixed preview width and no pale border. Swipe typing does not learn new words. No voice recording, no clipboard, no vault bar, no autocorrect or suggestions yet. New release certificate SHA-256: 738f39e7159ef05d89b6a9452c5847704a1215a678fda58015b499fb608996c5. Only install an APK whose certificate SHA-256 matches this value."
+              --notes "v0.5.2 target SDK update: the app now targets Android 16 (targetSdk 36) and builds against Android 16 (compileSdk 36). This clears the targetSdk 35 warning from Safe Install Check and meets the Play API 36 requirement. Build tooling moved to Android Gradle plugin 8.9.1 and Gradle 8.11.1, which compileSdk 36 needs. No feature, screen, permission or signing key changes: same two permissions as v0.5.1 (VIBRATE and RECORD_AUDIO, no INTERNET) and the same release certificate SHA-256: 738f39e7159ef05d89b6a9452c5847704a1215a678fda58015b499fb608996c5. Only install an APK whose certificate SHA-256 matches this value. Install v0.5.2 over v0.5.1 and keep your settings; if you still have v0.5.0 or older, uninstall it first. Android 16 always draws apps edge-to-edge and turns predictive back on. Buffy Keys already draws edge-to-edge and pads for the status bar, navigation bar and keyboard, but v0.5.2 has not been tested on an Android 16 phone yet."
 
       - name: Attach APK to release
         env:
