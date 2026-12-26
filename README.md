@@ -9,6 +9,29 @@ text stays on the phone.** The manifest asks for two permissions: `VIBRATE`
 (key press vibration) and `RECORD_AUDIO` (microphone, for voice typing; it is
 asked for only when the mic button is tapped).
 
+## What v0.5.1 changes
+
+- **Security fix: new release signing key.** The old signing key
+  (`keystore/buffy-keys.p12`) was in this public repo together with its
+  password in `app/build.gradle.kts`. Anyone could read it and sign a fake
+  update. The old key is treated as leaked and is dead. It is no longer in the
+  repo and no longer used. The release workflow now reads the new key from four
+  GitHub Actions secrets, writes it to a temporary file outside the repo
+  (`$RUNNER_TEMP/buffy-keys.p12`) for the build, checks the APK certificate
+  SHA-256, then deletes the file.
+- **No feature changes.** Taps, swipe typing, voice typing, settings and
+  permissions are the same as v0.5.0 (`VIBRATE` and `RECORD_AUDIO`, no
+  `INTERNET`).
+- **New certificate SHA-256:**
+  `738f39e7159ef05d89b6a9452c5847704a1215a678fda58015b499fb608996c5`.
+- **Install fresh.** Android refuses to update an app when the signing key
+  changed, so v0.5.1 will not install over v0.5.0 or older. Uninstall the old
+  Buffy Keys first, then install v0.5.1. Uninstalling also removes the saved
+  settings and background picture.
+- The old release files (v0.5.0 and earlier) still exist, but they carry the
+  leaked signature. Do not treat them as trusted. The old key also still
+  appears in older git commits, because git history was not rewritten.
+
 ## What v0.5.0 changes
 
 - **Voice typing.** A mic button sits on the keyboard toolbar, left of the
@@ -142,16 +165,35 @@ show little or nothing behind it.
 ## Build
 
 The GitHub Action in `.github/workflows/release.yml` runs on every push to
-`main`. It runs the unit tests, builds a signed release APK, checks with
-`aapt2` that the APK asks for exactly two permissions (`VIBRATE` and
-`RECORD_AUDIO`) and never for `android.permission.INTERNET`, and attaches the
-APK and its SHA-256 to a GitHub release.
+`main`. It checks that no keystore is committed, writes the release keystore
+from the `BUFFY_KEYS_KEYSTORE_BASE64` secret to `$RUNNER_TEMP/buffy-keys.p12`
+(outside the repo), runs the unit tests, builds a signed release APK with the
+passwords from the other three secrets, and checks with `apksigner` that the
+APK certificate SHA-256 is
+`738f39e7159ef05d89b6a9452c5847704a1215a678fda58015b499fb608996c5`. It then
+deletes the temporary keystore file and checks with `aapt2` that the APK asks
+for exactly two permissions (`VIBRATE` and `RECORD_AUDIO`) and never for
+`android.permission.INTERNET`. Next, the reusable Safe Install Check workflow
+(`michaellearns30-ship-it/safe-install-check/.github/workflows/safe-install-check.yml@main`)
+scans the APK. Only if that check passes does the Action attach the APK and its
+SHA-256 to a GitHub release.
 
-Local build:
+Local unit tests (no signing values needed):
 
 ```sh
 export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk   # platform 35 and build-tools 35.0.0
+./gradlew testDebugUnitTest
+```
+
+Local release build (needs the signing values in environment variables; no
+values are stored in the repo):
+
+```sh
+export BUFFY_KEYS_KEYSTORE_FILE=/path/outside/repo/buffy-keys.p12
+export BUFFY_KEYS_STORE_PASSWORD=...   # from the GitHub secret
+export BUFFY_KEYS_KEY_ALIAS=buffy-keys
+export BUFFY_KEYS_KEY_PASSWORD=...     # from the GitHub secret
 ./gradlew testDebugUnitTest assembleRelease
 ```
 
@@ -159,16 +201,38 @@ The APK is `app/build/outputs/apk/release/app-release.apk`.
 
 ## Signing key
 
-`keystore/buffy-keys.p12` is a self-signed key for this personal, side-loaded
-app. Its password (`buffyKeys2026`, alias `buffy-keys`) is written in
-`app/build.gradle.kts` on purpose so the Action can sign each piece with the
-same key and Mike can install updates over the old version. It is not a secret
-and this app is not on Google Play. Keep the key file if the repo is ever
-deleted: a new key would need the old app uninstalled first.
+Releases are signed with a key that is not in this repository. The GitHub
+Action reads it from four repository secrets: `BUFFY_KEYS_KEYSTORE_BASE64`
+(base64 of the PKCS12 `.p12` file), `BUFFY_KEYS_STORE_PASSWORD`,
+`BUFFY_KEYS_KEY_ALIAS` (`buffy-keys`) and `BUFFY_KEYS_KEY_PASSWORD`. It writes
+the keystore to `$RUNNER_TEMP/buffy-keys.p12`, outside the repo, for the build.
+`app/build.gradle.kts` reads the file path and the passwords from environment
+variables only and has no fallback values. The Action checks that the APK
+certificate SHA-256 is
+`738f39e7159ef05d89b6a9452c5847704a1215a678fda58015b499fb608996c5`, then
+deletes the temporary keystore file.
+
+The old key `keystore/buffy-keys.p12` (v0.5.0 and earlier) was committed to this
+public repo with its password in `app/build.gradle.kts`. Anyone could read it
+and build a fake update, so the old key is treated as leaked and dead. It was
+deleted from the current tree, no keystore is committed now, and older commits
+still contain it because git history was not rewritten. Never commit a
+keystore to this repo. Because the key changed, Android will not install a newer
+version over an old install; uninstall the old app first.
+
+Check a downloaded APK with:
+
+```sh
+apksigner verify --print-certs buffy-keys-v0.5.1.apk
+```
 
 ## Install on the phone
 
-1. Open the APK link in Brave and download `buffy-keys-v0.5.0.apk`.
+v0.5.1 uses a new signing key. If Buffy Keys is already on the phone (v0.5.0
+or older), uninstall it first. Android will not install v0.5.1 over it.
+Uninstalling also removes the saved settings and background picture.
+
+1. Open the APK link in Brave and download `buffy-keys-v0.5.1.apk`.
 2. If Android asks, allow Brave to install unknown apps for this one install.
 3. Open **Buffy Keys**.
 4. Tap **Open keyboard settings**, then go to **Settings → System → Keyboards →

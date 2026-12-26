@@ -11,16 +11,25 @@ android {
         applicationId = "com.buffy.keys"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.5.1"
     }
 
     signingConfigs {
         create("release") {
-            storeFile = rootProject.file("keystore/buffy-keys.p12")
-            storePassword = System.getenv("BUFFY_KEYS_STORE_PASSWORD") ?: "buffyKeys2026"
-            keyAlias = System.getenv("BUFFY_KEYS_KEY_ALIAS") ?: "buffy-keys"
-            keyPassword = System.getenv("BUFFY_KEYS_KEY_PASSWORD") ?: "buffyKeys2026"
+            // Release signing comes only from environment variables. The workflow
+            // writes the keystore to a temporary file outside the repo and passes
+            // its path and passwords from GitHub Actions secrets. No keystore and
+            // no password fallback live in this repository. Without these values
+            // a release build fails.
+            val keystorePath = System.getenv("BUFFY_KEYS_KEYSTORE_FILE")
+            val storePasswordEnv = System.getenv("BUFFY_KEYS_STORE_PASSWORD")
+            val keyAliasEnv = System.getenv("BUFFY_KEYS_KEY_ALIAS")
+            val keyPasswordEnv = System.getenv("BUFFY_KEYS_KEY_PASSWORD")
+            if (!keystorePath.isNullOrBlank()) storeFile = file(keystorePath)
+            if (!storePasswordEnv.isNullOrBlank()) storePassword = storePasswordEnv
+            if (!keyAliasEnv.isNullOrBlank()) keyAlias = keyAliasEnv
+            if (!keyPasswordEnv.isNullOrBlank()) keyPassword = keyPasswordEnv
         }
     }
 
