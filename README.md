@@ -9,6 +9,29 @@ text stays on the phone.** The manifest asks for two permissions: `VIBRATE`
 (key press vibration) and `RECORD_AUDIO` (microphone, for voice typing; it is
 asked for only when the mic button is tapped).
 
+## What v0.5.2 changes
+
+- **Targets Android 16.** `targetSdk` and `compileSdk` are now 36, up from 35.
+  This clears the `targetSdk 35` warning from Safe Install Check and meets the
+  Play API 36 requirement.
+- **No feature, screen, permission or signing key changes.** Same two
+  permissions (`VIBRATE` and `RECORD_AUDIO`, no `INTERNET`) and the same
+  release certificate SHA-256 as v0.5.1:
+  `738f39e7159ef05d89b6a9452c5847704a1215a678fda58015b499fb608996c5`.
+- **Build tooling updated.** Android Gradle plugin 8.9.1 (the first version
+  that supports `compileSdk 36`) and Gradle 8.11.1. The workflow installs
+  Android platform 36 and checks that the built APK reports
+  `targetSdkVersion 36`.
+- **Android 16 edge-to-edge and predictive back.** Apps targeting Android 16
+  always draw behind the status bar and navigation bar; the old edge-to-edge
+  opt-out is gone. Predictive back is on by default. Buffy Keys already drew
+  edge-to-edge and pads for the status bar, navigation bar and keyboard, so
+  the code is unchanged, but v0.5.2 has not been tested on an Android 16
+  phone yet (the test phone runs Android 15).
+- **Install over v0.5.1.** v0.5.2 uses the same signing key as v0.5.1, so it
+  installs over v0.5.1 and keeps your settings. If you still have v0.5.0 or
+  older, uninstall it first (see v0.5.1 below).
+
 ## What v0.5.1 changes
 
 - **Security fix: new release signing key.** The old signing key
@@ -182,7 +205,7 @@ Local unit tests (no signing values needed):
 
 ```sh
 export JAVA_HOME=/path/to/jdk17
-export ANDROID_HOME=/path/to/android-sdk   # platform 35 and build-tools 35.0.0
+export ANDROID_HOME=/path/to/android-sdk   # platform 36 and build-tools 35.0.0
 ./gradlew testDebugUnitTest
 ```
 
@@ -223,16 +246,17 @@ version over an old install; uninstall the old app first.
 Check a downloaded APK with:
 
 ```sh
-apksigner verify --print-certs buffy-keys-v0.5.1.apk
+apksigner verify --print-certs buffy-keys-v0.5.2.apk
 ```
 
 ## Install on the phone
 
-v0.5.1 uses a new signing key. If Buffy Keys is already on the phone (v0.5.0
-or older), uninstall it first. Android will not install v0.5.1 over it.
-Uninstalling also removes the saved settings and background picture.
+v0.5.2 uses the same signing key as v0.5.1, so you can install it over v0.5.1
+and keep your settings. If Buffy Keys on the phone is v0.5.0 or older (the old
+leaked key), uninstall it first. Android will not install a newer version over
+it. Uninstalling also removes the saved settings and background picture.
 
-1. Open the APK link in Brave and download `buffy-keys-v0.5.1.apk`.
+1. Open the APK link in Brave and download `buffy-keys-v0.5.2.apk`.
 2. If Android asks, allow Brave to install unknown apps for this one install.
 3. Open **Buffy Keys**.
 4. Tap **Open keyboard settings**, then go to **Settings → System → Keyboards →
