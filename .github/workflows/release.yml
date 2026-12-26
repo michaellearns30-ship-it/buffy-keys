@@ -131,7 +131,7 @@ jobs:
             echo
             echo "Certificate SHA-256: \`${CERT_SHA256}\`"
             echo
-            cat permissions.txt
+            cat "$GITHUB_WORKSPACE/permissions.txt"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK for Safe Install Check
