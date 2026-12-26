@@ -150,6 +150,8 @@ jobs:
   release:
     needs: [build, safe-install-check]
     runs-on: ubuntu-latest
+    env:
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Download built APK
         uses: actions/download-artifact@v4
